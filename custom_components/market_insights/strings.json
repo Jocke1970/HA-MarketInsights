@@ -38,7 +38,10 @@
       "init": {
         "title": "Collection settings",
         "data": {
-          "interval": "Update interval (minutes)"
+          "interval": "Update interval (minutes)",
+          "coins": "Cryptocurrencies",
+          "twelve_key": "Optional Twelve Data API key",
+          "twelve_symbols": "US equities and FX"
         }
       }
     }

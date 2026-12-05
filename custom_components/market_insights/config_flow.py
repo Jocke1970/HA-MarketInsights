@@ -1,10 +1,11 @@
 """Configure CoinGecko Demo access."""
 import voluptuous as vol
+import homeassistant.helpers.config_validation as cv
 from homeassistant import config_entries
 from homeassistant.const import CONF_API_KEY
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
-from .const import DOMAIN, COINS, CONF_INTERVAL, DEFAULT_INTERVAL
+from .const import DOMAIN, COINS, CONF_INTERVAL, DEFAULT_INTERVAL, CONF_COINS, CONF_TWELVE_KEY, CONF_TWELVE_SYMBOLS, TWELVE_SYMBOLS
 from .providers.async_client import AsyncCoinGeckoClient, AuthenticationError
 from .providers.client import ProviderError
 
@@ -62,5 +63,8 @@ class MarketOptionsFlow(config_entries.OptionsFlow):
         if user_input is not None:
             return self.async_create_entry(title="", data=user_input)
         return self.async_show_form(step_id="init", data_schema=vol.Schema({
-            vol.Required(CONF_INTERVAL, default=self.config_entry.options.get(CONF_INTERVAL, DEFAULT_INTERVAL)): vol.All(vol.Coerce(int), vol.Range(min=10, max=120))
+            vol.Required(CONF_INTERVAL, default=self.config_entry.options.get(CONF_INTERVAL, DEFAULT_INTERVAL)): vol.All(vol.Coerce(int), vol.Range(min=10, max=120)),
+            vol.Required(CONF_COINS, default=self.config_entry.options.get(CONF_COINS, list(COINS))): vol.All(cv.multi_select(COINS), vol.Length(min=1)),
+            vol.Optional(CONF_TWELVE_KEY, description={"suggested_value": self.config_entry.options.get(CONF_TWELVE_KEY, "")}): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
+            vol.Required(CONF_TWELVE_SYMBOLS, default=self.config_entry.options.get(CONF_TWELVE_SYMBOLS, list(TWELVE_SYMBOLS))): cv.multi_select({s:s for s in TWELVE_SYMBOLS})
         }))

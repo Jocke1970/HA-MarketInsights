@@ -6,10 +6,12 @@ from homeassistant.const import CONF_API_KEY
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
-from .const import DOMAIN, COINS, CONF_INTERVAL, DEFAULT_INTERVAL
+from .const import DOMAIN, COINS, CONF_INTERVAL, DEFAULT_INTERVAL, CONF_COINS, CONF_TWELVE_KEY, CONF_TWELVE_SYMBOLS, TWELVE_SYMBOLS
 from .providers.async_client import AsyncCoinGeckoClient, AuthenticationError
 from .providers.client import ProviderError
 from .storage import QuoteStore
+from .providers.twelve import TwelveClient
+from datetime import datetime, timezone
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -17,6 +19,9 @@ class MarketCoordinator(DataUpdateCoordinator):
     def __init__(self, hass, entry):
         self.client = AsyncCoinGeckoClient(async_get_clientsession(hass), entry.data[CONF_API_KEY])
         self.store = None
+        self.coins = entry.options.get(CONF_COINS, list(COINS))
+        self.last_received = None
+        self.inserted = 0
         super().__init__(hass, _LOGGER, name=DOMAIN, config_entry=entry,
                          update_interval=timedelta(minutes=entry.options.get(CONF_INTERVAL, DEFAULT_INTERVAL)))
 
@@ -25,10 +30,27 @@ class MarketCoordinator(DataUpdateCoordinator):
 
     async def _async_update_data(self):
         try:
-            quotes = await self.client.fetch(list(COINS))
-            await self.hass.async_add_executor_job(self.store.append, quotes)
+            quotes = await self.client.fetch(self.coins)
+            self.inserted = await self.hass.async_add_executor_job(self.store.append, quotes)
+            self.last_received = datetime.now(timezone.utc)
             return {q.instrument_id: q for q in quotes}
         except AuthenticationError as exc:
             raise ConfigEntryAuthFailed(str(exc)) from None
+        except (ProviderError, OSError, ValueError, RuntimeError, sqlite3.Error) as exc:
+            raise UpdateFailed(str(exc)) from None
+
+class TwelveCoordinator(DataUpdateCoordinator):
+    def __init__(self, hass, entry, store):
+        self.client = TwelveClient(async_get_clientsession(hass), entry.options[CONF_TWELVE_KEY])
+        self.symbols = [s for s in entry.options.get(CONF_TWELVE_SYMBOLS, list(TWELVE_SYMBOLS)) if s in TWELVE_SYMBOLS]
+        self.store = store
+        super().__init__(hass, _LOGGER, name="market_insights_twelve", config_entry=entry,
+                         update_interval=timedelta(minutes=30))
+
+    async def _async_update_data(self):
+        try:
+            quotes = await self.client.fetch(self.symbols)
+            await self.hass.async_add_executor_job(self.store.append, quotes)
+            return {q.instrument_id:q for q in quotes}
         except (ProviderError, OSError, ValueError, RuntimeError, sqlite3.Error) as exc:
             raise UpdateFailed(str(exc)) from None

@@ -2,10 +2,19 @@
 from datetime import datetime, timezone, timedelta
 from homeassistant.components.sensor import SensorEntity, SensorDeviceClass, SensorStateClass
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
-from .const import COINS, DOMAIN
+from .const import COINS, DOMAIN, CONF_TWELVE_KEY, CONF_TWELVE_SYMBOLS, TWELVE_SYMBOLS
+from .providers.twelve_parser import instrument_id
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    async_add_entities([MarketPriceSensor(entry.runtime_data, entry.entry_id, coin, symbol) for coin, symbol in COINS.items()])
+    coordinator = entry.runtime_data
+    entities = [MarketPriceSensor(coordinator, entry.entry_id, coin, COINS[coin]) for coin in coordinator.coins]
+    entities.append(CollectionSensor(coordinator, entry.entry_id))
+    async_add_entities(entities)
+    if entry.options.get(CONF_TWELVE_KEY, "").strip() and entry.options.get(CONF_TWELVE_SYMBOLS, list(TWELVE_SYMBOLS)):
+        from .coordinator import TwelveCoordinator
+        extra = TwelveCoordinator(hass, entry, coordinator.store)
+        async_add_entities([TwelveSensor(extra, entry.entry_id, symbol) for symbol in extra.symbols], update_before_add=False)
+        await extra.async_refresh()
 
 class MarketPriceSensor(CoordinatorEntity, SensorEntity):
     _attr_device_class = SensorDeviceClass.MONETARY
@@ -36,3 +45,32 @@ class MarketPriceSensor(CoordinatorEntity, SensorEntity):
     def extra_state_attributes(self):
         q = self.quote
         return {"source": q.source, "observed_at": q.observed_at.isoformat(), "received_at": q.received_at.isoformat()} if q else {}
+
+class CollectionSensor(CoordinatorEntity, SensorEntity):
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_has_entity_name = True
+    _attr_name = "Crypto last collection"
+
+    def __init__(self, coordinator, entry_id):
+        super().__init__(coordinator)
+        self._attr_unique_id = entry_id + "_crypto_collection"
+        self._attr_device_info = {"identifiers": {(DOMAIN, entry_id)}, "name":"MarketInsights"}
+
+    @property
+    def native_value(self):
+        return self.coordinator.last_received
+
+    @property
+    def extra_state_attributes(self):
+        return {"inserted_rows":self.coordinator.inserted,"received_quotes":len(self.coordinator.data or {}),"interval_minutes":self.coordinator.update_interval.total_seconds()/60}
+
+class TwelveSensor(MarketPriceSensor):
+    def __init__(self, coordinator, entry_id, symbol):
+        super().__init__(coordinator, entry_id, symbol, symbol)
+        self.key = instrument_id(symbol)
+        self._attr_unique_id = entry_id + "_twelve_" + symbol
+        self._attr_native_unit_of_measurement = TWELVE_SYMBOLS[symbol]
+
+    @property
+    def available(self):
+        return self.coordinator.last_update_success and self.quote is not None
