@@ -7,13 +7,30 @@
         "data": {
           "api_key": "API key"
         }
+      },
+      "reauth_confirm": {
+        "title": "MarketInsights",
+        "description": "Enter your CoinGecko Demo API key.",
+        "data": {
+          "api_key": "API key"
+        }
+      },
+      "reconfigure": {
+        "title": "MarketInsights",
+        "description": "Enter your CoinGecko Demo API key.",
+        "data": {
+          "api_key": "API key"
+        }
       }
     },
     "error": {
-      "cannot_connect": "Could not validate CoinGecko API access."
+      "cannot_connect": "Could not validate CoinGecko API access.",
+      "invalid_auth": "CoinGecko rejected the Demo API key (HTTP 401)."
     },
     "abort": {
-      "already_configured": "MarketInsights is already configured."
+      "already_configured": "MarketInsights is already configured.",
+      "reauth_successful": "API key updated.",
+      "reconfigure_successful": "API key updated."
     }
   },
   "options": {

@@ -2,25 +2,56 @@
 import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.const import CONF_API_KEY
-from .const import DOMAIN, CONF_INTERVAL, DEFAULT_INTERVAL
-from .providers.client import CoinGeckoClient, ProviderError
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
+from .const import DOMAIN, COINS, CONF_INTERVAL, DEFAULT_INTERVAL
+from .providers.async_client import AsyncCoinGeckoClient, AuthenticationError
+from .providers.client import ProviderError
+
+def key_schema():
+    return vol.Schema({vol.Required(CONF_API_KEY): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))})
 
 class MarketConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 1
+
+    async def _validate(self, user_input):
+        try:
+            client = AsyncCoinGeckoClient(async_get_clientsession(self.hass), user_input[CONF_API_KEY])
+            await client.fetch(list(COINS))
+        except AuthenticationError:
+            return {"base": "invalid_auth"}
+        except (ProviderError, ValueError):
+            return {"base": "cannot_connect"}
+        return {}
 
     async def async_step_user(self, user_input=None):
         await self.async_set_unique_id(DOMAIN)
         self._abort_if_unique_id_configured()
         errors = {}
         if user_input is not None:
-            try:
-                client = CoinGeckoClient(user_input[CONF_API_KEY])
-                await self.hass.async_add_executor_job(client.fetch, ["bitcoin"])
-            except (ProviderError, ValueError):
-                errors["base"] = "cannot_connect"
-            else:
-                return self.async_create_entry(title="MarketInsights", data=user_input)
-        return self.async_show_form(step_id="user", data_schema=vol.Schema({vol.Required(CONF_API_KEY): str}), errors=errors)
+            errors = await self._validate(user_input)
+            if not errors:
+                return self.async_create_entry(title="MarketInsights", data={CONF_API_KEY: user_input[CONF_API_KEY].strip()})
+        return self.async_show_form(step_id="user", data_schema=key_schema(), errors=errors)
+
+    async def async_step_reauth(self, entry_data):
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(self, user_input=None):
+        errors = {}
+        if user_input is not None:
+            errors = await self._validate(user_input)
+            if not errors:
+                return self.async_update_reload_and_abort(self._get_reauth_entry(), data_updates={CONF_API_KEY: user_input[CONF_API_KEY].strip()})
+        return self.async_show_form(step_id="reauth_confirm", data_schema=key_schema(), errors=errors)
+
+    async def async_step_reconfigure(self, user_input=None):
+        errors = {}
+        if user_input is not None:
+            errors = await self._validate(user_input)
+            if not errors:
+                return self.async_update_reload_and_abort(self._get_reconfigure_entry(), data_updates={CONF_API_KEY: user_input[CONF_API_KEY].strip()})
+        return self.async_show_form(step_id="reconfigure", data_schema=key_schema(), errors=errors)
 
     @staticmethod
     def async_get_options_flow(config_entry):
