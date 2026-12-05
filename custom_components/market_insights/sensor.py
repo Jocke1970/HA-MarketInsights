@@ -9,6 +9,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
     coordinator = entry.runtime_data
     entities = [MarketPriceSensor(coordinator, entry.entry_id, coin, COINS[coin]) for coin in coordinator.coins]
     entities.append(CollectionSensor(coordinator, entry.entry_id))
+    entities.append(PreseasonSensor(coordinator, entry.entry_id))
     async_add_entities(entities)
     if entry.options.get(CONF_TWELVE_KEY, "").strip() and entry.options.get(CONF_TWELVE_SYMBOLS, list(TWELVE_SYMBOLS)):
         from .coordinator import TwelveCoordinator
@@ -74,3 +75,21 @@ class TwelveSensor(MarketPriceSensor):
     @property
     def available(self):
         return self.coordinator.last_update_success and self.quote is not None
+
+class PreseasonSensor(CoordinatorEntity, SensorEntity):
+    _attr_has_entity_name = True
+    _attr_name = "Preseason"
+    _attr_icon = "mdi:trophy-outline"
+
+    def __init__(self, coordinator, entry_id):
+        super().__init__(coordinator)
+        self._attr_unique_id = entry_id + "_preseason"
+        self._attr_device_info = {"identifiers": {(DOMAIN, entry_id)}, "name":"MarketInsights", "manufacturer":"MarketInsights"}
+
+    @property
+    def native_value(self):
+        return self.coordinator.preseason.get("status", "waiting")
+
+    @property
+    def extra_state_attributes(self):
+        return {k:v for k,v in self.coordinator.preseason.items() if k!="status"}

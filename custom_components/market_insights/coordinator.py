@@ -22,6 +22,7 @@ class MarketCoordinator(DataUpdateCoordinator):
         self.coins = entry.options.get(CONF_COINS, list(COINS))
         self.last_received = None
         self.inserted = 0
+        self.preseason = {"status":"waiting"}
         super().__init__(hass, _LOGGER, name=DOMAIN, config_entry=entry,
                          update_interval=timedelta(minutes=entry.options.get(CONF_INTERVAL, DEFAULT_INTERVAL)))
 
@@ -33,6 +34,12 @@ class MarketCoordinator(DataUpdateCoordinator):
             quotes = await self.client.fetch(self.coins)
             self.inserted = await self.hass.async_add_executor_job(self.store.append, quotes)
             self.last_received = datetime.now(timezone.utc)
+            from .preseason import calculate
+            try:
+                self.preseason = await self.hass.async_add_executor_job(calculate, self.store, self.coins, self.last_received)
+            except Exception:
+                _LOGGER.exception("Preseason replay failed; quote collection remains available")
+                self.preseason = {"status":"error"}
             return {q.instrument_id: q for q in quotes}
         except AuthenticationError as exc:
             raise ConfigEntryAuthFailed(str(exc)) from None

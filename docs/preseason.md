@@ -1,0 +1,3 @@
+# Preseason runtime prototype
+
+After successful crypto collection, the coordinator runs a read-only replay on the executor against the existing SQLite quote database. The Preseason sensor exposes status, tables and strategy metrics. It reconstructs results from recorded data after restart. It does not persist live executions, pending intents, official season state or archives. It uses the configured crypto universe and provisional default policy. The replay starts December 6 local time; until then the sensor is scheduled. Full replay each poll is a bounded preseason prototype, not a scalable annual runtime. Missing history can block strategies. A failed replay does not block price collection. No real trading. HA runtime and performance need live verification.
