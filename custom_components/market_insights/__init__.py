@@ -1,8 +1,8 @@
 """MarketInsights Home Assistant integration."""
-from .const import DOMAIN
-from .coordinator import MarketCoordinator
 
 async def async_setup_entry(hass, entry):
+    from .coordinator import MarketCoordinator
+
     coordinator = MarketCoordinator(hass, entry)
     await coordinator.async_initialize()
     await coordinator.async_config_entry_first_refresh()
