@@ -1,0 +1,3 @@
+# Historical provider foundation (b8)
+
+CoinGecko Demo range API, explicit hourly/daily resolution, SEK, configured catalogue of five crypto IDs. Reject ranges beyond 365 days and hourly requests over 100 days. HistoryResult is separate from Quote, does not persist or enter championship. Coverage is actual first/last sample, not proof of continuity. Provider can revise historical values. No runtime caller, cache, frontend history endpoint or live API test yet. Timestamp diagnostics use HA configured timezone; stored timestamps remain UTC. See https://docs.coingecko.com/demo/reference/coins-id-market-chart-range.

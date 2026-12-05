@@ -1,5 +1,5 @@
-/* MarketInsights Premium — 2026.12.0b7 */
-const MI_VERSION = "2026.12.0b7";
+/* MarketInsights Premium — 2026.12.0b8 */
+const MI_VERSION = "2026.12.0b8";
 const MI_DEFAULTS = ["btc","eth","sol","xrp","ada","aapl","msft","nvda","tsla","usd_sek","eur_sek"].map(s=>"sensor.marketinsights_"+s+"_price");
 const MI_ESC = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const MI_NUM = (v, digits=2) => Number(v).toLocaleString("sv-SE",{maximumFractionDigits:digits});
@@ -27,6 +27,14 @@ class MarketInsightsCard extends HTMLElement {
     const es=this.visibleEntities();
     if(es.length&&!es.includes(this.selected))this.choose(es[0]);
     this.render();
+  }
+  localTime(value){
+    const t=Date.parse(value);if(!Number.isFinite(t))return "—";
+    try{return new Intl.DateTimeFormat("sv-SE",{timeZone:this._hass?.config?.time_zone||"Europe/Stockholm",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23",timeZoneName:"short"}).format(t);}catch(e){return new Date(t).toISOString();}
+  }
+  quoteAge(id){
+    const a=this._hass?.states[id]?.attributes||{},ms=Date.parse(a.received_at)-Date.parse(a.observed_at);
+    return Number.isFinite(ms)&&ms>=0?MI_NUM(ms/1000,1)+" sek":"—";
   }
   number(id){const s=this._hass?.states[id]?.state;return s!==undefined&&s!==""&&Number.isFinite(Number(s))?Number(s):null;}
   label(id){return (this._hass?.states[id]?.attributes.friendly_name||id||"").replace(/^MarketInsights\s*/i,"").replace(/\sprice$/i,"");}
@@ -74,7 +82,7 @@ class MarketInsightsCard extends HTMLElement {
     const s=this.preseason(),a=s?.attributes||{},table=a.tables?.[this.champPeriod],rows=table?.standings||(this.champPeriod==="season"?a.standings:[])||[];
     if(!rows.length)return '<div class="muted">'+MI_ESC(s?.state||"Inväntar backend")+' · Preseason simulation</div>';
     const names={combined:"Combined Strategy",rsi:"RSI Trader",macd:"MACD Trader",momentum:"Momentum Trader",trend:"Trend Trader",buy_hold:"Buy & Hold",random:"Random Trader",cash_only:"Cash Only"};
-    return '<div class="eyebrow">RECORDED REPLAY · '+MI_ESC(table?.as_of||a.as_of||"")+' · '+(table?.comparable===false?"RANKING PAUSED":"SIMULATION")+'</div>'+rows.map(r=>'<div class="kv"><span>'+MI_ESC(r.rank??"—")+' · '+MI_ESC(names[r.strategy]||r.strategy)+'<small class="rowmeta">'+MI_ESC(a.strategies?.[r.strategy]?.trades??"—")+' trades · season DD '+(a.strategies?.[r.strategy]?.max_drawdown_pct==null?"—":MI_NUM(a.strategies[r.strategy].max_drawdown_pct)+" %")+'</small></span><span class="'+(r.return_pct>0?"up":r.return_pct<0?"down":"muted")+'">'+(r.return_pct==null?"—":MI_NUM(r.return_pct)+" %")+' · '+(r.equity==null?"—":MI_NUM(r.equity)+" kr")+'</span></div>').join("");
+    return '<div class="eyebrow">RECORDED REPLAY · '+MI_ESC(this.localTime(table?.as_of||a.as_of))+' · '+(table?.comparable===false?"RANKING PAUSED":"SIMULATION")+'</div>'+rows.map(r=>'<div class="kv"><span>'+MI_ESC(r.rank??"—")+' · '+MI_ESC(names[r.strategy]||r.strategy)+'<small class="rowmeta">'+MI_ESC(a.strategies?.[r.strategy]?.trades??"—")+' trades · season DD '+(a.strategies?.[r.strategy]?.max_drawdown_pct==null?"—":MI_NUM(a.strategies[r.strategy].max_drawdown_pct)+" %")+'</small></span><span class="'+(r.return_pct>0?"up":r.return_pct<0?"down":"muted")+'">'+(r.return_pct==null?"—":MI_NUM(r.return_pct)+" %")+' · '+(r.equity==null?"—":MI_NUM(r.equity)+" kr")+'</span></div>').join("");
   }
   technical(id){
     const symbol=this.label(id).toUpperCase(),keys={BTC:"bitcoin",ETH:"ethereum",SOL:"solana",XRP:"ripple",ADA:"cardano"};
@@ -122,14 +130,14 @@ class MarketInsightsCard extends HTMLElement {
       <div class="desktop" ${es.length?"":"hidden"}><div class="panel"><div class="line"><div><div class="eyebrow">${MI_ESC(this.label(id))} / ${MI_ESC(this.unit(id))}</div><div class="price">${value===null?"—":MI_NUM(value)} <span class="muted">${MI_ESC(this.unit(id))}</span></div></div><div class="${change===null?"muted":change>=0?"up":"down"}">${change===null?"—":(change>=0?"+":"")+MI_NUM(change)+" %"}<div class="muted">Historikperiod</div></div></div>
       <div class="ranges">${[[24,"24H"],[168,"7D"],[720,"30D"],[8760,"1Y"]].map(([h,l])=>'<button data-range="'+h+'" class="'+(this.period===h?"active":"")+'">'+l+'</button>').join("")}</div>${this.chart()}<div class="muted" style="margin-top:8px">HA Recorder · ${a.length} observationer · ingen interpolerad marknadsdata</div></div>
       <div class="side">${section("market","Market watchlist",es.length+" instrument",es.map(e=>'<div class="kv"><span>'+MI_ESC(this.label(e))+'</span><span>'+(this.number(e)===null?"Unavailable":MI_NUM(this.number(e))+" "+MI_ESC(this.unit(e)))+'</span></div>').join(""))}
-      ${section("diagnostics","Backend & diagnostics",d.interval_minutes!==undefined?MI_ESC(d.interval_minutes)+" min":"", [["Senaste kryptoinsamling",diag?.state&&!["unknown","unavailable"].includes(diag.state)?new Date(diag.state).toLocaleString("sv-SE"):"—"],["Mottagna kurser",d.received_quotes??"—"],["Nya databasposter",d.inserted_rows??"—"],["Pollingintervall",d.interval_minutes!==undefined?d.interval_minutes+" min":"—"],["Vald datakälla",this._hass.states[id]?.attributes.source??"—"],["Kursens tidsstämpel",this._hass.states[id]?.attributes.observed_at??"—"]].map(([k,v])=>'<div class="kv"><span>'+MI_ESC(k)+'</span><span>'+MI_ESC(v)+'</span></div>').join(""))}
+      ${section("diagnostics","Backend & diagnostics",d.interval_minutes!==undefined?MI_ESC(d.interval_minutes)+" min":"", [["Senaste kryptoinsamling",diag?.state&&!["unknown","unavailable"].includes(diag.state)?this.localTime(diag.state):"—"],["Mottagna kurser",d.received_quotes??"—"],["Nya databasposter",d.inserted_rows??"—"],["Pollingintervall",d.interval_minutes!==undefined?d.interval_minutes+" min":"—"],["Vald datakälla",this._hass.states[id]?.attributes.source??"—"],["Kursens tidsstämpel",this.localTime(this._hass.states[id]?.attributes.observed_at)],["Mottagen",this.localTime(this._hass.states[id]?.attributes.received_at)],["Kursens ålder vid mottagandet",this.quoteAge(id)]].map(([k,v])=>'<div class="kv"><span>'+MI_ESC(k)+'</span><span>'+MI_ESC(v)+'</span></div>').join(""))}
       </div></div><div class="lower" ${this.tab==="Overview"||this.tab==="Crypto"?"":"hidden"}>${section("strategy","Strategy Championship","PRESEASON",this.championship())}
       ${section("analysis","Technical analysis",MI_ESC(this.label(id)),this.technical(id))}
       </div></div>
       ${this.tab==="Signals"?'<div class="signalgrid">'+this.signalCenter()+'</div>':""}
       ${this.tab==="Championship"?this.championshipWorkspace():""}
       ${this.tab==="Backtesting"?'<div class="panel"><div class="eyebrow">STRATEGY LABORATORY</div><p>Backtesting Engine implemented.</p><div class="muted">Manual run controls and stored report loading are not connected in this version. Preseason replay results are available under Championship.</div></div>':""}
-      ${this.tab==="System"?'<div class="panel"><div class="eyebrow">SYSTEM CONTROL CENTER</div>'+[["Crypto collection",diag?.state],["Received quotes",d.received_quotes],["Inserted rows",d.inserted_rows],["Polling interval",d.interval_minutes==null?null:d.interval_minutes+" min"],["Preseason",this.preseason()?.state],["Replay quotes",this.preseason()?.attributes?.quote_count],["Official season","Disabled"]].map(([k,v])=>'<div class="kv"><span>'+MI_ESC(k)+'</span><span>'+MI_ESC(v??"—")+'</span></div>').join("")+'</div>':""}
+      ${this.tab==="System"?'<div class="panel"><div class="eyebrow">SYSTEM CONTROL CENTER</div>'+[["Crypto collection",this.localTime(diag?.state)],["Received quotes",d.received_quotes],["Inserted rows",d.inserted_rows],["Polling interval",d.interval_minutes==null?null:d.interval_minutes+" min"],["Preseason",this.preseason()?.state],["Replay quotes",this.preseason()?.attributes?.quote_count],["Official season","Disabled"]].map(([k,v])=>'<div class="kv"><span>'+MI_ESC(k)+'</span><span>'+MI_ESC(v??"—")+'</span></div>').join("")+'</div>':""}
       <div class="foot"><span>MARKETINSIGHTS / PREMIUM</span><span>${MI_VERSION}</span></div></ha-card>`;
     this.shadowRoot.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>this.switchTab(b.dataset.tab));
     this.shadowRoot.querySelectorAll("[data-champ]").forEach(b=>b.onclick=()=>{this.champPeriod=b.dataset.champ;this.render();});

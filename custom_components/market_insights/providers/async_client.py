@@ -42,3 +42,29 @@ class AsyncCoinGeckoClient:
         if not quotes:
             raise ProviderError("No valid quotes returned")
         return quotes
+
+    async def fetch_history(self, request):
+        """Fetch external chart history without inserting live quotes."""
+        from .history import validate_demo, parse_history
+        validate_demo(request, datetime.now(timezone.utc))
+        coin = request.instrument_id.removeprefix("crypto:")
+        params = {"vs_currency": request.currency.lower(),
+                  "from": int(request.start.timestamp()), "to": int(request.end.timestamp()),
+                  "interval": request.interval}
+        try:
+            async with self.session.get(
+                f"https://api.coingecko.com/api/v3/coins/{coin}/market_chart/range",
+                params=params,
+                headers={"x-cg-demo-api-key": self.key, "Accept": "application/json"},
+                timeout=aiohttp.ClientTimeout(total=30), allow_redirects=False,
+            ) as response:
+                if response.status == 401:
+                    raise AuthenticationError("CoinGecko HTTP 401: Demo API key rejected")
+                if response.status == 429:
+                    raise ProviderError("CoinGecko HTTP 429: rate limit reached")
+                if response.status != 200:
+                    raise ProviderError(f"CoinGecko history HTTP {response.status}")
+                payload = json.loads(await response.text(), parse_float=Decimal)
+        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError):
+            raise ProviderError("CoinGecko history request or decoding failed") from None
+        return parse_history(request, payload, datetime.now(timezone.utc))
