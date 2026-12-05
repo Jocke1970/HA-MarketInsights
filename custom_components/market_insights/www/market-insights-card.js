@@ -1,16 +1,33 @@
-/* MarketInsights Premium — 2026.12.0b6 */
-const MI_VERSION = "2026.12.0b6";
+/* MarketInsights Premium — 2026.12.0b7 */
+const MI_VERSION = "2026.12.0b7";
 const MI_DEFAULTS = ["btc","eth","sol","xrp","ada","aapl","msft","nvda","tsla","usd_sek","eur_sek"].map(s=>"sensor.marketinsights_"+s+"_price");
 const MI_ESC = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const MI_NUM = (v, digits=2) => Number(v).toLocaleString("sv-SE",{maximumFractionDigits:digits});
 class MarketInsightsCard extends HTMLElement {
-  constructor(){super();this.attachShadow({mode:"open"});this.period=24;this.selected=null;this.history=[];this.request=0;this.historyKey="";this.error="";this.loading=false;this.open=new Set(["market","diagnostics","strategy","analysis"]);this.trends={};this.trendKey="";this.trendRequest=0; }
+  constructor(){super();this.attachShadow({mode:"open"});this.period=24;this.tab="Overview";this.champPeriod="season";this.selected=null;this.history=[];this.request=0;this.historyKey="";this.error="";this.loading=false;this.open=new Set(["market","diagnostics","strategy","analysis"]);this.trends={};this.trendKey="";this.trendRequest=0; }
   setConfig(config){this.config={...config};this.historyKey="";this.trendKey="";this.trendRequest++;this.trends={};this.selected=null;this.render();}
-  set hass(hass){this._hass=hass;if(!this.config)return;const entities=this.entities();if(!entities.includes(this.selected)){this.selected=entities[0]||null;this.history=[];this.historyKey="";this.request++;}this.render();this.loadHistory();this.loadTrends();}
+  set hass(hass){this._hass=hass;if(!this.config)return;const entities=this.visibleEntities();if(entities.length&&!entities.includes(this.selected)){this.selected=entities[0]||null;this.history=[];this.historyKey="";this.request++;}this.render();this.loadHistory();this.loadTrends();}
   getCardSize(){return 7;}
   getGridOptions(){return {columns:12,min_columns:6,rows:"auto"};}
   static getStubConfig(){return {type:"custom:market-insights-card"};}
   entities(){if(!this._hass)return [];const explicit=this.config?.entities;if(Array.isArray(explicit))return explicit.map(e=>typeof e==="string"?e:e.entity).filter(e=>this._hass.states[e]);return [...new Set([...MI_DEFAULTS,...Object.keys(this._hass.states).filter(e=>/^sensor\.market_?insights_.*_price$/.test(e))])].filter(e=>this._hass.states[e]);}
+  category(id){
+    const symbol=this.label(id).toUpperCase();
+    if(["BTC","ETH","SOL","XRP","ADA"].includes(symbol))return "Crypto";
+    if(["USD/SEK","EUR/SEK","USD_SEK","EUR_SEK"].includes(symbol))return "Forex";
+    if(["AAPL","MSFT","NVDA","TSLA"].includes(symbol))return "Stocks";
+    return "Other";
+  }
+  visibleEntities(){
+    const all=this.entities();
+    return ["Crypto","Stocks","Forex"].includes(this.tab)?all.filter(id=>this.category(id)===this.tab):all;
+  }
+  switchTab(tab){
+    this.tab=tab;
+    const es=this.visibleEntities();
+    if(es.length&&!es.includes(this.selected))this.choose(es[0]);
+    this.render();
+  }
   number(id){const s=this._hass?.states[id]?.state;return s!==undefined&&s!==""&&Number.isFinite(Number(s))?Number(s):null;}
   label(id){return (this._hass?.states[id]?.attributes.friendly_name||id||"").replace(/^MarketInsights\s*/i,"").replace(/\sprice$/i,"");}
   unit(id){return this._hass?.states[id]?.attributes.unit_of_measurement||"";}
@@ -54,10 +71,10 @@ class MarketInsightsCard extends HTMLElement {
     return s&&!["unknown","unavailable","error"].includes(s.state)?s:null;
   }
   championship(){
-    const s=this.preseason(),a=s?.attributes||{},rows=a.standings||[];
+    const s=this.preseason(),a=s?.attributes||{},table=a.tables?.[this.champPeriod],rows=table?.standings||(this.champPeriod==="season"?a.standings:[])||[];
     if(!rows.length)return '<div class="muted">'+MI_ESC(s?.state||"Inväntar backend")+' · Preseason simulation</div>';
     const names={combined:"Combined Strategy",rsi:"RSI Trader",macd:"MACD Trader",momentum:"Momentum Trader",trend:"Trend Trader",buy_hold:"Buy & Hold",random:"Random Trader",cash_only:"Cash Only"};
-    return '<div class="eyebrow">RECORDED REPLAY · '+MI_ESC(a.as_of||"")+'</div>'+rows.map(r=>'<div class="kv"><span>'+MI_ESC(r.rank??"—")+' · '+MI_ESC(names[r.strategy]||r.strategy)+'</span><span class="'+(r.return_pct>0?"up":r.return_pct<0?"down":"muted")+'">'+(r.return_pct==null?"—":MI_NUM(r.return_pct)+" %")+' · '+(r.equity==null?"—":MI_NUM(r.equity)+" kr")+'</span></div>').join("");
+    return '<div class="eyebrow">RECORDED REPLAY · '+MI_ESC(table?.as_of||a.as_of||"")+' · '+(table?.comparable===false?"RANKING PAUSED":"SIMULATION")+'</div>'+rows.map(r=>'<div class="kv"><span>'+MI_ESC(r.rank??"—")+' · '+MI_ESC(names[r.strategy]||r.strategy)+'<small class="rowmeta">'+MI_ESC(a.strategies?.[r.strategy]?.trades??"—")+' trades · season DD '+(a.strategies?.[r.strategy]?.max_drawdown_pct==null?"—":MI_NUM(a.strategies[r.strategy].max_drawdown_pct)+" %")+'</small></span><span class="'+(r.return_pct>0?"up":r.return_pct<0?"down":"muted")+'">'+(r.return_pct==null?"—":MI_NUM(r.return_pct)+" %")+' · '+(r.equity==null?"—":MI_NUM(r.equity)+" kr")+'</span></div>').join("");
   }
   technical(id){
     const symbol=this.label(id).toUpperCase(),keys={BTC:"bitcoin",ETH:"ethereum",SOL:"solana",XRP:"ripple",ADA:"cardano"};
@@ -67,26 +84,55 @@ class MarketInsightsCard extends HTMLElement {
     const rows=[["Status",data.status],["Observationer",data.observations+" / "+data.required_observations],["Market Score",data.market_score],["Risk Score",data.risk_score],["RSI 14",indicators.rsi14],["EMA 20",indicators.ema20],["EMA 50",indicators.ema50],["MACD",indicators.macd?.histogram]];
     return rows.map(([k,v])=>'<div class="kv"><span>'+MI_ESC(k)+'</span><span>'+MI_ESC(v==null?"—":typeof v==="number"?MI_NUM(v):v)+'</span></div>').join("")+'<div class="eyebrow" style="margin-top:12px">SIMULATED SIGNALS</div>'+(data.signals||[]).map(s=>'<div class="kv"><span title="'+MI_ESC(s.reason)+'">'+MI_ESC(s.strategy)+'</span><span class="'+(s.action==="buy"?"up":s.action==="sell"?"down":"muted")+'">'+MI_ESC(s.action.toUpperCase())+'</span></div>').join("");
   }
+  navigation(){
+    return '<nav class="tabs" aria-label="MarketInsights workspace">'+["Overview","Crypto","Stocks","Forex","Signals","Championship","Backtesting","System"].map(t=>'<button data-tab="'+t+'" aria-pressed="'+(t===this.tab)+'" class="'+(t===this.tab?"active":"")+'">'+t+'</button>').join("")+'</nav>';
+  }
+  overview(){
+    return '<div class="grid overview">'+["Crypto","Stocks","Forex"].map(t=>{
+      const ids=this.entities().filter(id=>this.category(id)===t),valid=ids.filter(id=>this.number(id)!==null).length;
+      return '<button class="asset" data-tab="'+t+'"><small>'+t.toUpperCase()+'</small><strong>'+valid+' / '+ids.length+'</strong><small>Available / configured sensors</small></button>';
+    }).join("")+'</div>';
+  }
+  signalCenter(){
+    const a=this.preseason()?.attributes?.analysis||{};
+    return Object.entries(a).map(([id,d])=>'<div class="panel"><div class="eyebrow">'+MI_ESC(id.replace("crypto:","").toUpperCase())+' · '+MI_ESC(d.status)+' · '+MI_ESC(d.observations)+' / '+MI_ESC(d.required_observations)+'</div>'+(d.signals||[]).map(s=>'<div class="kv"><span>'+MI_ESC(s.strategy)+'<small class="rowmeta">'+MI_ESC(s.reason)+'</small></span><span class="'+(s.action==="buy"?"up":s.action==="sell"?"down":"muted")+'">'+MI_ESC(s.action.toUpperCase())+'</span></div>').join("")+'</div>').join("")||'<div class="muted">Inväntar analysdata.</div>';
+  }
+  championshipWorkspace(){
+    const s=this.preseason(),a=s?.attributes||{};
+    return '<div class="panel"><div class="eyebrow">STRATEGY CHAMPIONSHIP · PRESEASON</div><div class="ranges">'+["day","week","month","season"].map(t=>'<button data-champ="'+t+'" class="'+(t===this.champPeriod?"active":"")+'">'+t.toUpperCase()+'</button>').join("")+'</div>'+this.championship()+'<div class="muted" style="margin-top:12px">Virtual trading · Recorded replay · Official season disabled</div></div>';
+  }
   render(){
     if(!this.config||!this._hass)return;
-    const es=this.entities(),id=this.selected||es[0],value=this.number(id),a=this.history,first=a[0]?.v,last=a.at(-1)?.v,change=a.length>1&&first!==0?(last/first-1)*100:null;
+    const es=this.visibleEntities(),id=es.includes(this.selected)?this.selected:es[0],value=this.number(id),a=this.history,first=a[0]?.v,last=a.at(-1)?.v,change=a.length>1&&first!==0?(last/first-1)*100:null;
     const diag=this._hass.states[this.config.diagnostic_entity||"sensor.marketinsights_crypto_last_collection"],d=diag?.attributes||{},online=es.some(e=>this.number(e)!==null);
     const section=(key,title,sub,body)=>'<details data-section="'+key+'" '+(this.open.has(key)?"open":"")+'><summary><span>'+title+'</span><small>'+sub+'</small></summary><div class="details">'+body+'</div></details>';
+    const marketView=["Overview","Crypto","Stocks","Forex"].includes(this.tab);
     this.shadowRoot.innerHTML=`<style>
       :host{display:block;color:#e9f1fc;font-family:var(--primary-font-family,system-ui,sans-serif);--mi-accent:#48dcb6}
       ha-card{background:radial-gradient(ellipse at 92% 0%,#153d43 0%,transparent 42%),linear-gradient(145deg,#111b2b,#080f19 75%);border:1px solid #293a4c;border-radius:22px;overflow:hidden;padding:18px;box-shadow:0 12px 30px #0003;color:inherit}
       *{box-sizing:border-box} .head,.line,.axis,.toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px}.brand{font-size:21px;font-weight:850;letter-spacing:-.7px}.accent{color:var(--mi-accent)}.eyebrow{font-size:10px;letter-spacing:1.6px;color:#8da2ba;text-transform:uppercase}.status{font-size:11px;white-space:nowrap;color:#aab8ca}.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#73849a;margin-right:6px}.live{background:#48dcb6;box-shadow:0 0 12px #48dcb6}.panel{background:#152132aa;border:1px solid #2a394d;border-radius:15px;margin-top:12px;padding:13px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:7px}.asset{background:#172536;border:1px solid #2b3a4e;border-radius:11px;padding:10px;text-align:left;color:inherit;cursor:pointer;min-width:0}.asset.active{border-color:#48dcb6;background:#153b3e}.asset strong{display:block;font-size:17px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.asset small,.muted,.axis,summary small{color:#91a5bd;font-size:11px}.price{font-weight:800;font-size:clamp(24px,6vw,36px);letter-spacing:-1px;font-variant-numeric:tabular-nums}.up{color:#48dcb6}.down{color:#fa778a}.ranges{display:flex;gap:5px;margin:12px 0}.ranges button{border:1px solid #304358;background:transparent;color:#9badc4;border-radius:7px;padding:6px 10px;cursor:pointer}.ranges button.active{background:#48dcb6;color:#08201b;border-color:#48dcb6;font-weight:700}.chart{width:100%;display:block}.axis{gap:4px;flex-wrap:wrap;font-size:10px}.empty{height:110px;display:grid;place-items:center;color:#91a5bd;text-align:center}.foot{margin-top:13px;display:flex;justify-content:space-between;gap:8px;font-size:10px;color:#8398b1}details{margin-top:8px;background:#131f2e;border:1px solid #26374b;border-radius:12px}summary{cursor:pointer;padding:12px;font-weight:650;font-size:13px}summary small{float:right;font-weight:400}.details{padding:0 12px 12px}.kv{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid #ffffff0b;font-size:12px}.kv span:first-child{color:#91a5bd}button:focus-visible,summary:focus-visible{outline:2px solid #48dcb6;outline-offset:2px}@media(max-width:380px){ha-card{padding:12px}.brand{font-size:18px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
       :host{container-type:inline-size;width:100%;min-width:0}.desktop{display:grid;grid-template-columns:minmax(0,2.25fr) minmax(0,1fr);gap:14px;align-items:start}.desktop>.panel{min-width:0}.side{min-width:0;margin-top:12px}.side details:first-child{margin-top:0}.lower{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.grid{grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px}.asset{padding:14px}.asset strong{font-size:clamp(17px,2.3cqw,26px);margin:5px 0}.trend{font-size:13px;font-weight:650;font-variant-numeric:tabular-nums}.chart{min-height:220px}.brand{font-size:25px}.panel{padding:16px}@container (max-width:760px){.desktop,.lower{grid-template-columns:1fr;gap:0}.grid{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}.chart{min-height:120px}.brand{font-size:20px}}
+      .tabs{display:flex;flex-wrap:wrap;gap:6px;margin:18px 0}.tabs button{background:#172536;border:1px solid #293a4c;color:#aab8ca;padding:9px 13px;border-radius:8px;cursor:pointer;font-weight:650}.tabs button.active{background:#48dcb6;color:#08201b;border-color:#48dcb6}.overview{margin-top:14px}.rowmeta{display:block;color:#91a5bd;font-size:10px;margin-top:3px}.workspace{min-height:180px}.brandmark{display:inline-grid;place-items:center;width:34px;height:34px;border:2px solid #eab86a;border-radius:50%;color:#48dcb6;font-weight:900;margin-right:8px;vertical-align:middle}[hidden]{display:none!important}.signalgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
       </style><ha-card>
-      <div class="head"><div><div class="brand">MARKET<span class="accent">INSIGHTS</span></div><div class="eyebrow">Market intelligence · Simulation only</div></div><div class="status"><i class="dot ${online?"live":""}"></i>${online?"DATA ONLINE":"NO DATA"}</div></div>
-      <div class="panel"><div class="eyebrow" style="margin-bottom:9px">Market overview · ${this.period===24?"24H":this.period===168?"7D":this.period===720?"30D":"1Y"}</div><div class="grid">${es.map(e=>'<button class="asset '+(e===id?"active":"")+'" data-entity="'+MI_ESC(e)+'"><small>'+MI_ESC(this.label(e))+'</small><strong>'+(this.number(e)===null?"—":MI_NUM(this.number(e)))+'</strong><small>'+MI_ESC(this.unit(e))+'</small><div style="margin-top:7px">'+this.trend(e)+'</div></button>').join("")||'<div class="muted">Inga MarketInsights-prissensorer hittades.</div>'}</div></div>
-      <div class="desktop"><div class="panel"><div class="line"><div><div class="eyebrow">${MI_ESC(this.label(id))} / ${MI_ESC(this.unit(id))}</div><div class="price">${value===null?"—":MI_NUM(value)} <span class="muted">${MI_ESC(this.unit(id))}</span></div></div><div class="${change===null?"muted":change>=0?"up":"down"}">${change===null?"—":(change>=0?"+":"")+MI_NUM(change)+" %"}<div class="muted">Historikperiod</div></div></div>
+      <div class="head"><div><div class="brand"><span class="brandmark">MI</span>MARKET<span class="accent">INSIGHTS</span></div><div class="eyebrow">Market intelligence · Simulation only</div></div><div class="status"><i class="dot ${online?"live":""}"></i>${online?"DATA ONLINE":"NO DATA"}</div></div>
+      ${this.navigation()}
+      ${this.tab==="Overview"?this.overview():""}
+      <div class="workspace" ${marketView?"":"hidden"}>
+      <div class="panel"><div class="eyebrow" style="margin-bottom:9px">${MI_ESC(this.tab)} · Market overview · ${this.period===24?"24H":this.period===168?"7D":this.period===720?"30D":"1Y"}</div><div class="grid">${es.map(e=>'<button class="asset '+(e===id?"active":"")+'" data-entity="'+MI_ESC(e)+'"><small>'+MI_ESC(this.label(e))+'</small><strong>'+(this.number(e)===null?"—":MI_NUM(this.number(e)))+'</strong><small>'+MI_ESC(this.unit(e))+'</small><div style="margin-top:7px">'+this.trend(e)+'</div></button>').join("")||'<div class="muted">Inga MarketInsights-prissensorer hittades.</div>'}</div></div>
+      <div class="desktop" ${es.length?"":"hidden"}><div class="panel"><div class="line"><div><div class="eyebrow">${MI_ESC(this.label(id))} / ${MI_ESC(this.unit(id))}</div><div class="price">${value===null?"—":MI_NUM(value)} <span class="muted">${MI_ESC(this.unit(id))}</span></div></div><div class="${change===null?"muted":change>=0?"up":"down"}">${change===null?"—":(change>=0?"+":"")+MI_NUM(change)+" %"}<div class="muted">Historikperiod</div></div></div>
       <div class="ranges">${[[24,"24H"],[168,"7D"],[720,"30D"],[8760,"1Y"]].map(([h,l])=>'<button data-range="'+h+'" class="'+(this.period===h?"active":"")+'">'+l+'</button>').join("")}</div>${this.chart()}<div class="muted" style="margin-top:8px">HA Recorder · ${a.length} observationer · ingen interpolerad marknadsdata</div></div>
       <div class="side">${section("market","Market watchlist",es.length+" instrument",es.map(e=>'<div class="kv"><span>'+MI_ESC(this.label(e))+'</span><span>'+(this.number(e)===null?"Unavailable":MI_NUM(this.number(e))+" "+MI_ESC(this.unit(e)))+'</span></div>').join(""))}
       ${section("diagnostics","Backend & diagnostics",d.interval_minutes!==undefined?MI_ESC(d.interval_minutes)+" min":"", [["Senaste kryptoinsamling",diag?.state&&!["unknown","unavailable"].includes(diag.state)?new Date(diag.state).toLocaleString("sv-SE"):"—"],["Mottagna kurser",d.received_quotes??"—"],["Nya databasposter",d.inserted_rows??"—"],["Pollingintervall",d.interval_minutes!==undefined?d.interval_minutes+" min":"—"],["Vald datakälla",this._hass.states[id]?.attributes.source??"—"],["Kursens tidsstämpel",this._hass.states[id]?.attributes.observed_at??"—"]].map(([k,v])=>'<div class="kv"><span>'+MI_ESC(k)+'</span><span>'+MI_ESC(v)+'</span></div>').join(""))}
-      </div></div><div class="lower">${section("strategy","Strategy Championship","PRESEASON",this.championship())}
+      </div></div><div class="lower" ${this.tab==="Overview"||this.tab==="Crypto"?"":"hidden"}>${section("strategy","Strategy Championship","PRESEASON",this.championship())}
       ${section("analysis","Technical analysis",MI_ESC(this.label(id)),this.technical(id))}
-      </div><div class="foot"><span>MARKETINSIGHTS / PREMIUM</span><span>${MI_VERSION}</span></div></ha-card>`;
+      </div></div>
+      ${this.tab==="Signals"?'<div class="signalgrid">'+this.signalCenter()+'</div>':""}
+      ${this.tab==="Championship"?this.championshipWorkspace():""}
+      ${this.tab==="Backtesting"?'<div class="panel"><div class="eyebrow">STRATEGY LABORATORY</div><p>Backtesting Engine implemented.</p><div class="muted">Manual run controls and stored report loading are not connected in this version. Preseason replay results are available under Championship.</div></div>':""}
+      ${this.tab==="System"?'<div class="panel"><div class="eyebrow">SYSTEM CONTROL CENTER</div>'+[["Crypto collection",diag?.state],["Received quotes",d.received_quotes],["Inserted rows",d.inserted_rows],["Polling interval",d.interval_minutes==null?null:d.interval_minutes+" min"],["Preseason",this.preseason()?.state],["Replay quotes",this.preseason()?.attributes?.quote_count],["Official season","Disabled"]].map(([k,v])=>'<div class="kv"><span>'+MI_ESC(k)+'</span><span>'+MI_ESC(v??"—")+'</span></div>').join("")+'</div>':""}
+      <div class="foot"><span>MARKETINSIGHTS / PREMIUM</span><span>${MI_VERSION}</span></div></ha-card>`;
+    this.shadowRoot.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>this.switchTab(b.dataset.tab));
+    this.shadowRoot.querySelectorAll("[data-champ]").forEach(b=>b.onclick=()=>{this.champPeriod=b.dataset.champ;this.render();});
     this.shadowRoot.querySelectorAll("[data-entity]").forEach(b=>b.onclick=()=>this.choose(b.dataset.entity));
     this.shadowRoot.querySelectorAll("[data-range]").forEach(b=>b.onclick=()=>this.range(Number(b.dataset.range)));
     this.shadowRoot.querySelectorAll("details").forEach(d=>d.ontoggle=()=>{if(d.open)this.open.add(d.dataset.section);else this.open.delete(d.dataset.section);});

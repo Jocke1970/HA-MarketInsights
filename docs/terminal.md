@@ -1,0 +1,3 @@
+# Premium Terminal b7
+
+One desktop Lovelace card, unchanged resource /market_insights/market-insights-card.js. Overview, Crypto, Stocks, Forex, Signals, Championship, Backtesting and System tabs. Market views filter existing price entities. Stocks and Forex depend on configured Twelve Data and show no unsupported crypto analysis. Championship period controls use actual backend tables; trade counts and drawdown are explicitly season-wide. Backtesting workspace is informational until run/report services are exposed. No new API calls beyond existing Recorder history. Separate mobile card and approved PNG branding asset remain future work; temporary MI mark is used. No official season activation. Use a panel view for maximum width. Browser/HA verification required.
