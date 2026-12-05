@@ -11,4 +11,6 @@ async def async_register_frontend(hass):
     await hass.http.async_register_static_paths([
         StaticPathConfig(CARD_URL, str(Path(__file__).parent / "www" / "market-insights-card.js"), False)
     ])
+    from .history_api import MarketHistoryView
+    hass.http.register_view(MarketHistoryView())
     hass.data[marker] = True

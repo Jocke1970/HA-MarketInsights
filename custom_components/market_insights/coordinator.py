@@ -18,6 +18,8 @@ _LOGGER = logging.getLogger(__name__)
 class MarketCoordinator(DataUpdateCoordinator):
     def __init__(self, hass, entry):
         self.client = AsyncCoinGeckoClient(async_get_clientsession(hass), entry.data[CONF_API_KEY])
+        from .history_cache import HistoryCache
+        self.history_cache = HistoryCache(self.client)
         self.store = None
         self.coins = entry.options.get(CONF_COINS, list(COINS))
         self.usd_quotes = {}

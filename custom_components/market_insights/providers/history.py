@@ -8,8 +8,8 @@ from .client import ProviderError
 def validate_demo(request, now):
     if request.instrument_id not in {f"crypto:{c}" for c in COINS}:
         raise ValueError("Unsupported CoinGecko instrument")
-    if request.currency != "SEK":
-        raise ValueError("Only SEK history currently supported")
+    if request.currency not in ("SEK", "USD"):
+        raise ValueError("Only SEK and USD history currently supported")
     if request.start < now - timedelta(days=365) or request.end > now:
         raise ValueError("Demo history limited to past 365 days")
     if request.interval not in ("hourly", "daily"):
