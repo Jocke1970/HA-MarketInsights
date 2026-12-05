@@ -1,7 +1,9 @@
 """SQLite quote history; synchronous operations belong in an executor."""
 import sqlite3
 from contextlib import closing
-from datetime import timezone
+from datetime import datetime, timezone
+from decimal import Decimal
+from .models import Quote
 from pathlib import Path
 
 def utc_iso(value):
@@ -31,3 +33,9 @@ class QuoteStore:
     def history(self, instrument, currency, source, start, end):
         with closing(sqlite3.connect(self.path)) as db:
             return db.execute("SELECT observed, received, price FROM quotes WHERE instrument=? AND currency=? AND source=? AND observed>=? AND observed<? ORDER BY observed", (instrument,currency,source,utc_iso(start),utc_iso(end))).fetchall()
+
+    def history_as_of(self, instrument, currency, source, start, as_of):
+        """Return observations already known at the decision timestamp."""
+        with closing(sqlite3.connect(self.path)) as db:
+            rows = db.execute("SELECT observed, received, price FROM quotes WHERE instrument=? AND currency=? AND source=? AND observed>=? AND observed<? AND received<=? ORDER BY observed", (instrument,currency,source,utc_iso(start),utc_iso(as_of),utc_iso(as_of))).fetchall()
+        return [Quote(instrument,currency,Decimal(price),datetime.fromisoformat(observed),datetime.fromisoformat(received),source) for observed,received,price in rows]
