@@ -5,6 +5,9 @@ from decimal import Decimal
 from .championship import seasons, standings, status
 from .backtest import replay
 from .portfolio import iso
+from .analysis.signals import evaluate
+from .analysis.series import build_series
+from .analysis.engine import analyze
 
 def plain(obj):
     if isinstance(obj,Decimal):
@@ -18,11 +21,18 @@ def plain(obj):
 def calculate(store,coins,now):
     universe=tuple(sorted((f"crypto:{c}","coingecko") for c in coins))
     season,_=seasons(universe)
+    analysis={}
+    for instrument,source in universe:
+        history=store.history_as_of(instrument,"SEK",source,now-timedelta(minutes=7500),now)
+        signals=evaluate(history,instrument,"SEK",source,now)
+        series=build_series(history,now)
+        first=signals[0]
+        analysis[instrument]={"status":__import__('json').loads(first.evidence_json)['assessment']['status'],"market_score":first.market_score,"risk_score":first.risk_score,"observations":first.observations,"required_observations":96,"indicators":plain(asdict(analyze(series))),"signals":[{"strategy":s.strategy,"action":str(s.action),"reason":s.reason} for s in signals]}
     phase=status(season,now)
     cutoff=min(now,season.end).astimezone(timezone.utc)
     cutoff=cutoff.replace(minute=cutoff.minute//15*15,second=0,microsecond=0)
     if cutoff<=season.start:
-        return {"status":"scheduled","season":season.id,"standings":[],"as_of":iso(cutoff)}
+        return {"status":"scheduled","season":season.id,"standings":[],"as_of":iso(cutoff),"analysis":analysis,"mode":"recorded_replay","official_enabled":False}
     quotes=[]
     for instrument,source in universe:
         quotes.extend(store.history_as_of(instrument,"SEK",source,season.start-timedelta(minutes=7500),cutoff))
@@ -37,5 +47,5 @@ def calculate(store,coins,now):
                        "max_drawdown_pct":plain(r.max_drawdown_pct),"coverage":plain(r.valuation_coverage)}
            for r in report.results}
     return {"status":phase,"season":season.id,"as_of":iso(cutoff),"mode":"recorded_replay",
-            "quote_count":len(quotes),"standings":tables.get("season",{}).get("standings",[]),
+            "analysis":analysis,"official_enabled":False,"quote_count":len(quotes),"standings":tables.get("season",{}).get("standings",[]),
             "tables":tables,"strategies":stats,"input_digest":report.input_digest}

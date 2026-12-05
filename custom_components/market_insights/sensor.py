@@ -10,6 +10,9 @@ async def async_setup_entry(hass, entry, async_add_entities):
     entities = [MarketPriceSensor(coordinator, entry.entry_id, coin, COINS[coin]) for coin in coordinator.coins]
     entities.append(CollectionSensor(coordinator, entry.entry_id))
     entities.append(PreseasonSensor(coordinator, entry.entry_id))
+    for coin in coordinator.coins:
+        for metric in ('market_score','risk_score'):
+            entities.append(ScoreSensor(coordinator, entry.entry_id, coin, metric))
     async_add_entities(entities)
     if entry.options.get(CONF_TWELVE_KEY, "").strip() and entry.options.get(CONF_TWELVE_SYMBOLS, list(TWELVE_SYMBOLS)):
         from .coordinator import TwelveCoordinator
@@ -93,3 +96,27 @@ class PreseasonSensor(CoordinatorEntity, SensorEntity):
     @property
     def extra_state_attributes(self):
         return {k:v for k,v in self.coordinator.preseason.items() if k!="status"}
+
+class ScoreSensor(CoordinatorEntity, SensorEntity):
+    _attr_has_entity_name = True
+    _attr_icon = "mdi:gauge"
+
+    def __init__(self, coordinator, entry_id, coin, metric):
+        super().__init__(coordinator)
+        self.key = f"crypto:{coin}"
+        self.metric = metric
+        self._attr_name = f"{COINS[coin]} {metric.replace('_', ' ')}"
+        self._attr_unique_id = f"{entry_id}_{coin}_{metric}"
+        self._attr_device_info = {"identifiers": {(DOMAIN, entry_id)}, "name":"MarketInsights", "manufacturer":"MarketInsights"}
+
+    @property
+    def assessment(self):
+        return self.coordinator.preseason.get("analysis", {}).get(self.key, {})
+
+    @property
+    def native_value(self):
+        return self.assessment.get(self.metric)
+
+    @property
+    def extra_state_attributes(self):
+        return {k:self.assessment.get(k) for k in ("status","observations","required_observations")}
