@@ -11,9 +11,13 @@ class TwelveClient:
     def __init__(self, session, key):
         self.session = session
         self.key = key.strip()
+        self.diagnostics = {}
+        self.market_open = {}
 
     async def fetch(self, symbols):
         quotes = []
+        self.diagnostics = {}
+        self.market_open = {}
         for symbol in symbols:
             try:
                 async with self.session.get("https://api.twelvedata.com/quote",
@@ -21,14 +25,30 @@ class TwelveClient:
                     headers={"Authorization":"apikey "+self.key},
                     timeout=aiohttp.ClientTimeout(total=15), allow_redirects=False) as response:
                     if response.status in (401, 403, 429):
+                        self.diagnostics[symbol] = f'HTTP {response.status}'
                         break
                     if response.status != 200:
+                        self.diagnostics[symbol] = f'HTTP {response.status}'
                         continue
                     payload = json.loads(await response.text(), parse_float=Decimal)
-                    if isinstance(payload, dict):
-                        quotes.append(parse_quote(symbol, payload, datetime.now(timezone.utc)))
+                    if not isinstance(payload, dict):
+                        self.diagnostics[symbol] = "Invalid response"
+                        continue
+                    if payload.get("status") == "error":
+                        code = payload.get("code")
+                        self.diagnostics[symbol] = f"Provider error {code}" if isinstance(code, int) else "Provider error"
+                        if code in (401, 403, 429):
+                            break
+                        continue
+                    quotes.append(parse_quote(symbol, payload, datetime.now(timezone.utc)))
+                    flag = payload.get("is_market_open")
+                    self.market_open[symbol] = flag if isinstance(flag, bool) else None
+                    self.diagnostics[symbol] = "ok"
             except (aiohttp.ClientError, asyncio.TimeoutError, ValueError, KeyError, TypeError, ArithmeticError, OSError):
+                self.diagnostics[symbol] = "Transport or quote validation failed"
                 continue
+        for symbol in symbols:
+            self.diagnostics.setdefault(symbol, "Not attempted")
         if not quotes:
             raise ProviderError("Twelve Data: no valid completed quotes; check API access")
         return quotes

@@ -1,10 +1,10 @@
-/* MarketInsights Premium — 2026.12.0b8 */
-const MI_VERSION = "2026.12.0b8";
+/* MarketInsights Premium — 2026.12.0b9 */
+const MI_VERSION = "2026.12.0b9";
 const MI_DEFAULTS = ["btc","eth","sol","xrp","ada","aapl","msft","nvda","tsla","usd_sek","eur_sek"].map(s=>"sensor.marketinsights_"+s+"_price");
 const MI_ESC = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const MI_NUM = (v, digits=2) => Number(v).toLocaleString("sv-SE",{maximumFractionDigits:digits});
 class MarketInsightsCard extends HTMLElement {
-  constructor(){super();this.attachShadow({mode:"open"});this.period=24;this.tab="Overview";this.champPeriod="season";this.selected=null;this.history=[];this.request=0;this.historyKey="";this.error="";this.loading=false;this.open=new Set(["market","diagnostics","strategy","analysis"]);this.trends={};this.trendKey="";this.trendRequest=0; }
+  constructor(){super();this.attachShadow({mode:"open"});this.period=24;this.tab="Overview";this.champPeriod="season";this.selected=null;this.history=[];this.request=0;this.historyKey="";this.error="";this.loading=false;this.open=new Set(["market","diagnostics","strategy","analysis"]);this.trends={};this.trendSpans={};this.trendKey="";this.trendRequest=0; }
   setConfig(config){this.config={...config};this.historyKey="";this.trendKey="";this.trendRequest++;this.trends={};this.selected=null;this.render();}
   set hass(hass){this._hass=hass;if(!this.config)return;const entities=this.visibleEntities();if(entities.length&&!entities.includes(this.selected)){this.selected=entities[0]||null;this.history=[];this.historyKey="";this.request++;}this.render();this.loadHistory();this.loadTrends();}
   getCardSize(){return 7;}
@@ -37,8 +37,8 @@ class MarketInsightsCard extends HTMLElement {
     return Number.isFinite(ms)&&ms>=0?MI_NUM(ms/1000,1)+" sek":"—";
   }
   usdPrice(id){
-    const value=this._hass?.states[id]?.attributes?.price_usd;
-    return this.number(id)!==null&&typeof value==="number"&&Number.isFinite(value)&&value>0?"<small class=\"usd\">"+MI_NUM(value,value<1?6:2)+" USD</small>":"";
+    const attrs=this._hass?.states[id]?.attributes||{},secondary=this.unit(id)==="USD"?"SEK":"USD",value=secondary==="SEK"?attrs.price_sek:attrs.price_usd;
+    return this.number(id)!==null&&typeof value==="number"&&Number.isFinite(value)&&value>0?"<small class=\"usd\">"+MI_NUM(value,value<1?6:2)+" "+secondary+"</small>":"";
   }
   number(id){const s=this._hass?.states[id]?.state;return s!==undefined&&s!==""&&Number.isFinite(Number(s))?Number(s):null;}
   label(id){return (this._hass?.states[id]?.attributes.friendly_name||id||"").replace(/^MarketInsights\s*/i,"").replace(/\sprice$/i,"");}
@@ -66,10 +66,26 @@ class MarketInsightsCard extends HTMLElement {
     try{const end=new Date(),start=new Date(end.getTime()-hours*3600000);
       const path="history/period/"+encodeURIComponent(start.toISOString())+"?filter_entity_id="+encodeURIComponent(ids.join(","))+"&end_time="+encodeURIComponent(end.toISOString())+"&minimal_response&no_attributes";
       const result=await this._hass.callApi("GET",path);if(request!==this.trendRequest)return;
-      for(const rows of result||[]){const id=rows[0]?.entity_id;if(!ids.includes(id))continue;const points=rows.map(s=>({t:Date.parse(s.last_changed||s.last_updated),v:Number(s.state)})).filter(s=>Number.isFinite(s.t)&&Number.isFinite(s.v)&&s.v>0).sort((a,b)=>a.t-b.t);if(points.length>1&&this.number(id)!==null)this.trends[id]=(points.at(-1).v/points[0].v-1)*100;}
+      for(const rows of result||[]){const id=rows[0]?.entity_id;if(!ids.includes(id))continue;const points=rows.map(s=>({t:Date.parse(s.last_changed||s.last_updated),v:Number(s.state)})).filter(s=>Number.isFinite(s.t)&&Number.isFinite(s.v)&&s.v>0).sort((a,b)=>a.t-b.t);if(points.length>1&&this.number(id)!==null){this.trends[id]=(points.at(-1).v/points[0].v-1)*100;this.trendSpans[id]=points.at(-1).t-points[0].t;}}
     }catch(e){if(request!==this.trendRequest)return;this.trends={};}finally{if(request===this.trendRequest)this.render();}
   }
-  trend(id){const v=this.trends[id];if(!Number.isFinite(v))return '<span class="trend muted">—</span>';return '<span class="trend '+(v>0?'up':v<0?'down':'muted')+'">'+(v>0?'↗ +':v<0?'↘ ':'→ ')+MI_NUM(v)+' %</span>';}
+  spanLabel(ms){
+    if(!Number.isFinite(ms)||ms<0)return "—";
+    const m=Math.floor(ms/60000),d=Math.floor(m/1440),h=Math.floor(m%1440/60);
+    return (d?d+"d ":"")+(h?h+"h ":"")+(m%60)+"m";
+  }
+  marketStatus(id){
+    if(this.number(id)===null)return "UNAVAILABLE";
+    const a=this._hass.states[id]?.attributes||{};
+    if(this.category(id)==="Crypto")return "OPEN";
+    if(a.market_open===false)return "CLOSED (provider)";
+    if(a.market_open===true)return "OPEN (provider)";
+    return "SESSION UNKNOWN";
+  }
+  tiles(es,id){
+    return es.map(e=>'<button class="asset '+(e===id?"active":"")+'" data-entity="'+MI_ESC(e)+'"><small>'+MI_ESC(this.label(e))+'</small><strong>'+(this.number(e)===null?"—":MI_NUM(this.number(e)))+'</strong><small>'+MI_ESC(this.unit(e))+'</small>'+this.usdPrice(e)+'<div style="margin-top:7px">'+this.trend(e)+'</div><small class="rowmeta">'+MI_ESC(this.marketStatus(e))+'</small></button>').join("")||'<div class="muted">Inga MarketInsights-prissensorer hittades.</div>';
+  }
+  trend(id){const v=this.trends[id];if(!Number.isFinite(v))return '<span class="trend muted">—</span>';return '<span class="trend '+(v>0?'up':v<0?'down':'muted')+'">'+(v>0?'↗ +':v<0?'↘ ':'→ ')+MI_NUM(v)+' %</span><small class="rowmeta">'+MI_ESC(this.spanLabel(this.trendSpans[id]))+' observed</small>';}
   chart(){
     const a=this.history;if(a.length<2)return '<div class="empty">'+(this.loading?"Hämtar historik…":MI_ESC(this.error||"Inväntar minst två historiska kursvärden"))+'</div>';
     const vals=a.map(p=>p.v),lo=Math.min(...vals),hi=Math.max(...vals),span=hi-lo||Math.max(Math.abs(hi)*.001,.001),t0=a[0].t,dt=a.at(-1).t-t0||1;
@@ -116,7 +132,7 @@ class MarketInsightsCard extends HTMLElement {
   render(){
     if(!this.config||!this._hass)return;
     const es=this.visibleEntities(),id=es.includes(this.selected)?this.selected:es[0],value=this.number(id),a=this.history,first=a[0]?.v,last=a.at(-1)?.v,change=a.length>1&&first!==0?(last/first-1)*100:null;
-    const diag=this._hass.states[this.config.diagnostic_entity||"sensor.marketinsights_crypto_last_collection"],d=diag?.attributes||{},online=es.some(e=>this.number(e)!==null);
+    const diag=this._hass.states[this.config.diagnostic_entity||"sensor.marketinsights_crypto_last_collection"],d=diag?.attributes||{},online=this.entities().some(e=>this.number(e)!==null);
     const section=(key,title,sub,body)=>'<details data-section="'+key+'" '+(this.open.has(key)?"open":"")+'><summary><span>'+title+'</span><small>'+sub+'</small></summary><div class="details">'+body+'</div></details>';
     const marketView=["Overview","Crypto","Stocks","Forex"].includes(this.tab);
     this.shadowRoot.innerHTML=`<style>
@@ -130,11 +146,11 @@ class MarketInsightsCard extends HTMLElement {
       ${this.navigation()}
       ${this.tab==="Overview"?this.overview():""}
       <div class="workspace" ${marketView?"":"hidden"}>
-      <div class="panel"><div class="eyebrow" style="margin-bottom:9px">${MI_ESC(this.tab)} · Market overview · ${this.period===24?"24H":this.period===168?"7D":this.period===720?"30D":"1Y"}</div><div class="grid">${es.map(e=>'<button class="asset '+(e===id?"active":"")+'" data-entity="'+MI_ESC(e)+'"><small>'+MI_ESC(this.label(e))+'</small><strong>'+(this.number(e)===null?"—":MI_NUM(this.number(e)))+'</strong><small>'+MI_ESC(this.unit(e))+'</small>'+this.usdPrice(e)+'<div style="margin-top:7px">'+this.trend(e)+'</div></button>').join("")||'<div class="muted">Inga MarketInsights-prissensorer hittades.</div>'}</div></div>
-      <div class="desktop" ${es.length?"":"hidden"}><div class="panel"><div class="line"><div><div class="eyebrow">${MI_ESC(this.label(id))} / ${MI_ESC(this.unit(id))}</div><div class="price">${value===null?"—":MI_NUM(value)} <span class="muted">${MI_ESC(this.unit(id))}</span></div></div><div class="${change===null?"muted":change>=0?"up":"down"}">${change===null?"—":(change>=0?"+":"")+MI_NUM(change)+" %"}<div class="muted">Historikperiod</div></div></div>
+      ${(this.tab==="Overview"?["Crypto","Stocks","Forex","Other"].filter(c=>es.some(e=>this.category(e)===c)):[this.tab]).map(c=>'<div class="panel"><div class="eyebrow" style="margin-bottom:9px">'+MI_ESC(c)+' · Market overview</div><div class="grid">'+this.tiles(es.filter(e=>this.category(e)===c),id)+'</div></div>').join("")}
+      <div class="desktop" ${es.length?"":"hidden"}><div class="panel"><div class="line"><div><div class="eyebrow">${MI_ESC(this.label(id))} / ${MI_ESC(this.unit(id))}</div><div class="price">${value===null?"—":MI_NUM(value)} <span class="muted">${MI_ESC(this.unit(id))}</span></div></div><div class="${change===null?"muted":change>=0?"up":"down"}">${change===null?"—":(change>=0?"+":"")+MI_NUM(change)+" %"}<div class="muted">Observerad period: ${a.length>1?this.spanLabel(a.at(-1).t-a[0].t):"—"}</div></div></div>
       <div class="ranges">${[[24,"24H"],[168,"7D"],[720,"30D"],[8760,"1Y"]].map(([h,l])=>'<button data-range="'+h+'" class="'+(this.period===h?"active":"")+'">'+l+'</button>').join("")}</div>${this.chart()}<div class="muted" style="margin-top:8px">HA Recorder · ${a.length} observationer · ingen interpolerad marknadsdata</div></div>
       <div class="side">${section("market","Market watchlist",es.length+" instrument",es.map(e=>'<div class="kv"><span>'+MI_ESC(this.label(e))+'</span><span>'+(this.number(e)===null?"Unavailable":MI_NUM(this.number(e))+" "+MI_ESC(this.unit(e)))+'</span></div>').join(""))}
-      ${section("diagnostics","Backend & diagnostics",d.interval_minutes!==undefined?MI_ESC(d.interval_minutes)+" min":"", [["Senaste kryptoinsamling",diag?.state&&!["unknown","unavailable"].includes(diag.state)?this.localTime(diag.state):"—"],["Mottagna kurser",d.received_quotes??"—"],["Nya databasposter",d.inserted_rows??"—"],["Pollingintervall",d.interval_minutes!==undefined?d.interval_minutes+" min":"—"],["Vald datakälla",this._hass.states[id]?.attributes.source??"—"],["Kursens tidsstämpel",this.localTime(this._hass.states[id]?.attributes.observed_at)],["Mottagen",this.localTime(this._hass.states[id]?.attributes.received_at)],["Kursens ålder vid mottagandet",this.quoteAge(id)]].map(([k,v])=>'<div class="kv"><span>'+MI_ESC(k)+'</span><span>'+MI_ESC(v)+'</span></div>').join(""))}
+      ${section("diagnostics","Backend & diagnostics",d.interval_minutes!==undefined?MI_ESC(d.interval_minutes)+" min":"", [["Senaste kryptoinsamling",diag?.state&&!["unknown","unavailable"].includes(diag.state)?this.localTime(diag.state):"—"],["Mottagna kurser",d.received_quotes??"—"],["Nya databasposter",d.inserted_rows??"—"],["Pollingintervall",d.interval_minutes!==undefined?d.interval_minutes+" min":"—"],["Vald datakälla",this._hass.states[id]?.attributes.source??"—"],["Provider status",this._hass.states[id]?.attributes.provider_status??"—"],["Market status",this.marketStatus(id)],["Kursens tidsstämpel",this.localTime(this._hass.states[id]?.attributes.observed_at)],["Mottagen",this.localTime(this._hass.states[id]?.attributes.received_at)],["Kursens ålder vid mottagandet",this.quoteAge(id)]].map(([k,v])=>'<div class="kv"><span>'+MI_ESC(k)+'</span><span>'+MI_ESC(v)+'</span></div>').join(""))}
       </div></div><div class="lower" ${this.tab==="Overview"||this.tab==="Crypto"?"":"hidden"}>${section("strategy","Strategy Championship","PRESEASON",this.championship())}
       ${section("analysis","Technical analysis",MI_ESC(this.label(id)),this.technical(id))}
       </div></div>

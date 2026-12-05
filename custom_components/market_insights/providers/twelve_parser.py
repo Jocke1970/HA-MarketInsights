@@ -11,7 +11,12 @@ def parse_quote(symbol, payload, received):
     currency = TWELVE_SYMBOLS[symbol]
     if payload.get("symbol") != symbol or payload.get("status") == "error":
         raise ValueError("Unexpected symbol or provider error")
-    if payload.get("currency") != currency:
+    if "/" in symbol:
+        # Exact pair identity is checked above; some FX responses omit currency.
+        declared = payload.get("currency")
+        if declared is not None and declared != currency:
+            raise ValueError("Unexpected FX quote currency")
+    elif payload.get("currency") != currency:
         raise ValueError("Unexpected quote currency")
     observed = datetime.fromtimestamp(int(payload["timestamp"]), timezone.utc) + timedelta(minutes=1)
     return Quote(instrument_id(symbol), currency, Decimal(str(payload["close"])), observed, received, "twelve_data")
