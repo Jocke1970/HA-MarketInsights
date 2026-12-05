@@ -20,6 +20,7 @@ class MarketCoordinator(DataUpdateCoordinator):
         self.client = AsyncCoinGeckoClient(async_get_clientsession(hass), entry.data[CONF_API_KEY])
         self.store = None
         self.coins = entry.options.get(CONF_COINS, list(COINS))
+        self.usd_quotes = {}
         self.last_received = None
         self.inserted = 0
         self.preseason = {"status":"waiting"}
@@ -31,8 +32,10 @@ class MarketCoordinator(DataUpdateCoordinator):
 
     async def _async_update_data(self):
         try:
-            quotes = await self.client.fetch(self.coins)
-            self.inserted = await self.hass.async_add_executor_job(self.store.append, quotes)
+            quotes = await self.client.fetch(self.coins, include_usd=True)
+            primary = [q for q in quotes if q.currency == "SEK"]
+            self.usd_quotes = {q.instrument_id: q for q in quotes if q.currency == "USD"}
+            self.inserted = await self.hass.async_add_executor_job(self.store.append, primary)
             self.last_received = datetime.now(timezone.utc)
             from .preseason import calculate
             try:
@@ -40,7 +43,7 @@ class MarketCoordinator(DataUpdateCoordinator):
             except Exception:
                 _LOGGER.exception("Preseason replay failed; quote collection remains available")
                 self.preseason = {"status":"error"}
-            return {q.instrument_id: q for q in quotes}
+            return {q.instrument_id: q for q in primary}
         except AuthenticationError as exc:
             raise ConfigEntryAuthFailed(str(exc)) from None
         except (ProviderError, OSError, ValueError, RuntimeError, sqlite3.Error) as exc:

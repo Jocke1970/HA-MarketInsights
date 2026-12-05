@@ -17,13 +17,13 @@ class AsyncCoinGeckoClient:
         if not self.key:
             raise ValueError("Demo API key required")
 
-    async def fetch(self, ids, currency="SEK"):
+    async def fetch(self, ids, currency="SEK", *, include_usd=False):
         if not ids or len(ids) > 100:
             raise ValueError("Request must contain 1–100 coin IDs")
         try:
             async with self.session.get(
                 "https://api.coingecko.com/api/v3/simple/price",
-                params={"ids": ",".join(ids), "vs_currencies": currency.lower(), "include_last_updated_at": "true"},
+                params={"ids": ",".join(ids), "vs_currencies": "sek,usd" if include_usd and currency == "SEK" else currency.lower(), "include_last_updated_at": "true"},
                 headers={"x-cg-demo-api-key": self.key, "Accept": "application/json"},
                 timeout=aiohttp.ClientTimeout(total=15), allow_redirects=False,
             ) as response:
@@ -38,9 +38,12 @@ class AsyncCoinGeckoClient:
             raise ProviderError("CoinGecko request or decoding failed") from None
         if not isinstance(payload, dict):
             raise ProviderError("Unexpected CoinGecko response")
-        quotes = parse_quotes(payload, ids, currency, datetime.now(timezone.utc))
+        received = datetime.now(timezone.utc)
+        quotes = parse_quotes(payload, ids, currency, received)
         if not quotes:
             raise ProviderError("No valid quotes returned")
+        if include_usd and currency == "SEK":
+            quotes.extend(parse_quotes(payload, ids, "USD", received))
         return quotes
 
     async def fetch_history(self, request):
