@@ -1,5 +1,10 @@
 """MarketInsights Home Assistant integration."""
 
+async def async_setup(hass, config):
+    from .frontend import async_register_frontend
+    await async_register_frontend(hass)
+    return True
+
 async def async_setup_entry(hass, entry):
     from .coordinator import MarketCoordinator
 

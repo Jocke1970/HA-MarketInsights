@@ -1,7 +1,7 @@
 {
   "domain": "market_insights",
   "name": "MarketInsights",
-  "version": "2026.12.0b3",
+  "version": "2026.12.0b4",
   "config_flow": true,
   "documentation": "https://github.com/Jocke1970/HA-MarketInsights",
   "issue_tracker": "https://github.com/Jocke1970/HA-MarketInsights/issues",
@@ -10,5 +10,8 @@
   ],
   "iot_class": "cloud_polling",
   "integration_type": "service",
-  "requirements": []
+  "requirements": [],
+  "dependencies": [
+    "http"
+  ]
 }
