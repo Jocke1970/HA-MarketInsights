@@ -1,0 +1,71 @@
+name: Release beta
+on:
+  push:
+    branches: [beta]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: market-insights-beta-release
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/beta'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m compileall -q custom_components tests
+      - run: python -m unittest discover -s tests -v
+      - name: Validate beta version
+        id: version
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json, os, re
+          with open("custom_components/market_insights/manifest.json") as f:
+              version = json.load(f)["version"]
+          if not re.fullmatch(r"[0-9]{4}\.[0-9]{1,2}\.[0-9]+b[1-9][0-9]*", version):
+              raise SystemExit("Expected a beta version in manifest.json")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print(f"version={version}", file=out)
+          PY
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.verify.outputs.version }}
+      COMMIT: ${{ github.sha }}
+    steps:
+      - name: Publish immutable-version prerelease
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          # Fail closed if listing releases or checking the branch fails.
+          head="$(gh api "repos/$GH_REPO/git/ref/heads/beta" --jq .object.sha)"
+          if [[ "$head" != "$COMMIT" ]]; then
+            echo "Beta has moved; skipping superseded commit."
+            exit 0
+          fi
+          existing="$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name')"
+          if grep -Fxq "$tag" <<< "$existing"; then
+            echo "Release $tag already exists; leaving it untouched."
+            exit 0
+          fi
+          # Never publish an existing tag at a different commit.
+          tags="$(gh api --paginate "repos/$GH_REPO/tags?per_page=100" --jq '.[] | [.name,.commit.sha] | @tsv')"
+          tagged="$(awk -F '\t' -v tag="$tag" '$1 == tag {print $2}' <<< "$tags")"
+          if [[ -n "$tagged" && "$tagged" != "$COMMIT" ]]; then
+            echo "::error::Existing tag points to a different commit."
+            exit 1
+          fi
+          gh release create "$tag" --target "$COMMIT" --title "$VERSION – Beta" --prerelease --latest=false --generate-notes
