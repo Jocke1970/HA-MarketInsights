@@ -15,4 +15,6 @@ async def async_register_frontend(hass):
     hass.http.register_view(MarketHistoryView())
     from .backtest_api import BacktestView
     hass.http.register_view(BacktestView())
+    from .watchlist_api import WatchlistView
+    hass.http.register_view(WatchlistView())
     hass.data[marker] = True

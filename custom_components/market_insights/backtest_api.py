@@ -40,7 +40,7 @@ class BacktestView(HomeAssistantView):
             return self.json({"error":"MarketInsights not loaded"}, status_code=503)
         try:
             body = await request.json()
-            args = validate(body, coordinator.coins, datetime.now(timezone.utc))
+            args = validate(body, coordinator.all_coins, datetime.now(timezone.utc))
         except (ValueError, KeyError, TypeError, InvalidOperation, OverflowError):
             return self.json({"error":"Invalid inputs: select enabled coins, UTC quarter-hour boundaries, max 7 days, valid policy"}, status_code=400)
         lock = hass.data.setdefault("market_insights_backtest_lock", asyncio.Lock())

@@ -71,3 +71,20 @@ class AsyncCoinGeckoClient:
         except (aiohttp.ClientError, asyncio.TimeoutError, ValueError):
             raise ProviderError("CoinGecko history request or decoding failed") from None
         return parse_history(request, payload, datetime.now(timezone.utc))
+
+    async def search(self, query):
+        """Bounded provider search; no credentials exposed to the UI."""
+        from ..watchlist import valid_id
+        try:
+            async with self.session.get("https://api.coingecko.com/api/v3/search",
+                params={"query":query}, headers={"x-cg-demo-api-key":self.key,"Accept":"application/json"},
+                timeout=aiohttp.ClientTimeout(total=15),allow_redirects=False) as response:
+                if response.status != 200:
+                    raise ProviderError(f"CoinGecko search HTTP {response.status}")
+                payload=await response.json()
+        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError):
+            raise ProviderError("CoinGecko search failed") from None
+        rows=payload.get("coins",[]) if isinstance(payload,dict) else []
+        return [{"id":r["id"],"symbol":r["symbol"],"name":r["name"]} for r in rows[:20]
+                if isinstance(r,dict) and valid_id(r.get("id")) and isinstance(r.get("symbol"),str)
+                and 1<=len(r["symbol"])<=32 and isinstance(r.get("name"),str) and 1<=len(r["name"])<=120]

@@ -21,7 +21,7 @@ class MarketHistoryView(HomeAssistantView):
         coordinator = entries[0].runtime_data
         try:
             coin = request.query["coin"]
-            if coin not in coordinator.coins:
+            if coin not in coordinator.all_coins:
                 raise ValueError("Instrument not enabled")
             currency = request.query.get("currency", "SEK")
             start = datetime.fromisoformat(request.query["start"])

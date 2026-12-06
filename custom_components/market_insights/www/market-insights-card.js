@@ -4,7 +4,7 @@ const MI_DEFAULTS = ["btc","eth","sol","xrp","ada","aapl","msft","nvda","tsla","
 const MI_ESC = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const MI_NUM = (v, digits=2) => Number(v).toLocaleString("sv-SE",{maximumFractionDigits:digits});
 class MarketInsightsCard extends HTMLElement {
-  constructor(){super();this.attachShadow({mode:"open"});this.period=24;this.external=false;this.historyCurrency="SEK";this.customStart="";this.customEnd="";this.historySource="HA Recorder";this.tab="Overview";this.champPeriod="season";this.selected=null;this.history=[];this.request=0;this.historyKey="";this.error="";this.loading=false;this.open=new Set();this.chartPanel=null;this.lab=null;this.labBusy=false;this.labError="";this.labReports=[];this.labResult=null;this.labStrategy="combined";this.trends={};this.trendSpans={};this.trendKey="";this.trendRequest=0; }
+  constructor(){super();this.attachShadow({mode:"open"});this.period=24;this.external=false;this.historyCurrency="SEK";this.customStart="";this.customEnd="";this.historySource="HA Recorder";this.tab="Overview";this.champPeriod="season";this.selected=null;this.history=[];this.request=0;this.historyKey="";this.error="";this.loading=false;this.open=new Set();this.chartPanel=null;this.watchQuery="";this.watchResults=[];this.watchRows=[];this.watchError="";this.watchBusy=false;this.lab=null;this.labBusy=false;this.labError="";this.labReports=[];this.labResult=null;this.labStrategy="combined";this.trends={};this.trendSpans={};this.trendKey="";this.trendRequest=0; }
   setConfig(config){this.config={...config};this.historyKey="";this.trendKey="";this.trendRequest++;this.trends={};this.selected=null;this.render();}
   set hass(hass){this._hass=hass;if(!this.config)return;const entities=this.visibleEntities();if(entities.length&&!entities.includes(this.selected)){this.selected=entities[0]||null;if(!this.coinId(this.selected))this.external=false;this.history=[];this.historyKey="";this.request++;if(this.external)this.loadHistory(true);}this.render();this.loadHistory();this.loadTrends();}
   getCardSize(){return 7;}
@@ -13,7 +13,7 @@ class MarketInsightsCard extends HTMLElement {
   entities(){if(!this._hass)return [];const explicit=this.config?.entities;if(Array.isArray(explicit))return explicit.map(e=>typeof e==="string"?e:e.entity).filter(e=>this._hass.states[e]);return [...new Set([...MI_DEFAULTS,...Object.keys(this._hass.states).filter(e=>/^sensor\.market_?insights_.*_price$/.test(e))])].filter(e=>this._hass.states[e]);}
   category(id){
     const symbol=this.label(id).toUpperCase();
-    if(["BTC","ETH","SOL","XRP","ADA"].includes(symbol))return "Crypto";
+    if(this._hass?.states[id]?.attributes.coin_id||["BTC","ETH","SOL","XRP","ADA"].includes(symbol))return "Crypto";
     if(["USD/SEK","EUR/SEK","USD_SEK","EUR_SEK"].includes(symbol))return "Forex";
     if(["AAPL","MSFT","NVDA","TSLA"].includes(symbol))return "Stocks";
     return "Other";
@@ -24,6 +24,7 @@ class MarketInsightsCard extends HTMLElement {
   }
   switchTab(tab){
     this.tab=tab;
+    if(tab==="Watchlist")this.loadWatchlist();
     if(tab==="Backtesting"){this.initLab();this.refreshLabReports();}
     const es=this.visibleEntities();
     if(es.length&&!es.includes(this.selected))this.choose(es[0]);
@@ -43,9 +44,9 @@ class MarketInsightsCard extends HTMLElement {
   }
   priceText(id,value){return this.category(id)==="Forex"?Number(value).toLocaleString("sv-SE",{minimumFractionDigits:4,maximumFractionDigits:5}):MI_NUM(value,value<1?6:2);}
   number(id){const s=this._hass?.states[id]?.state;return s!==undefined&&s!==""&&Number.isFinite(Number(s))?Number(s):null;}
-  label(id){return (this._hass?.states[id]?.attributes.friendly_name||id||"").replace(/^MarketInsights\s*/i,"").replace(/\sprice$/i,"");}
+  label(id){return this._hass?.states[id]?.attributes.symbol||(this._hass?.states[id]?.attributes.friendly_name||id||"").replace(/^MarketInsights\s*/i,"").replace(/\sprice$/i,"");}
   unit(id){return this._hass?.states[id]?.attributes.unit_of_measurement||"";}
-  coinId(id){return ({BTC:"bitcoin",ETH:"ethereum",SOL:"solana",XRP:"ripple",ADA:"cardano"})[this.label(id).toUpperCase()];}
+  coinId(id){return this._hass?.states[id]?.attributes.coin_id||({BTC:"bitcoin",ETH:"ethereum",SOL:"solana",XRP:"ripple",ADA:"cardano"})[this.label(id).toUpperCase()];}
   historyUnit(){return this.external&&this.coinId(this.selected)?this.historyCurrency:this.unit(this.selected);}
   async externalHistory(){
     const id=this.selected,coin=this.coinId(id);if(!coin)return;
@@ -167,7 +168,7 @@ class MarketInsightsCard extends HTMLElement {
     return rows.map(([k,v])=>'<div class="kv"><span>'+MI_ESC(k)+'</span><span>'+MI_ESC(v==null?"—":typeof v==="number"?MI_NUM(v):v)+'</span></div>').join("")+'<div class="eyebrow" style="margin-top:12px">SIMULATED SIGNALS</div>'+(data.signals||[]).map(s=>'<div class="kv"><span title="'+MI_ESC(s.reason)+'">'+MI_ESC(s.strategy)+'</span><span class="'+(s.action==="buy"?"up":s.action==="sell"?"down":"muted")+'">'+MI_ESC(s.action.toUpperCase())+'</span></div>').join("");
   }
   navigation(){
-    return '<nav class="tabs" aria-label="MarketInsights workspace">'+["Overview","Crypto","Stocks","Forex","Signals","Championship","Backtesting","System"].map(t=>'<button data-tab="'+t+'" aria-pressed="'+(t===this.tab)+'" class="'+(t===this.tab?"active":"")+'">'+t+'</button>').join("")+'</nav>';
+    return '<nav class="tabs" aria-label="MarketInsights workspace">'+["Overview","Crypto","Stocks","Forex","Watchlist","Signals","Championship","Backtesting","System"].map(t=>'<button data-tab="'+t+'" aria-pressed="'+(t===this.tab)+'" class="'+(t===this.tab?"active":"")+'">'+t+'</button>').join("")+'</nav>';
   }
   overview(){
     return '<div class="statuschips">'+["Crypto","Stocks","Forex"].map(t=>{
@@ -183,6 +184,29 @@ class MarketInsightsCard extends HTMLElement {
   championshipWorkspace(){
     const s=this.preseason(),a=s?.attributes||{};
     return '<div class="panel"><div class="eyebrow">STRATEGY CHAMPIONSHIP · PRESEASON</div><div class="ranges">'+["day","week","month","season"].map(t=>'<button data-champ="'+t+'" class="'+(t===this.champPeriod?"active":"")+'">'+t.toUpperCase()+'</button>').join("")+'</div>'+this.championship()+'<div class="muted" style="margin-top:12px">Virtual trading · Recorded replay · Official season disabled</div></div>';
+  }
+  async loadWatchlist(){
+    try{const r=await this._hass.callApi("GET","market_insights/watchlist");this.watchRows=r.watchlist||[];}
+    catch(e){this.watchError="Kunde inte läsa bevakningen";}
+    if(this.tab==="Watchlist")this.render();
+  }
+  async searchWatch(){
+    if(this.watchBusy||this.watchQuery.trim().length<2)return;
+    this.watchBusy=true;this.watchError="";this.render();
+    try{const r=await this._hass.callApi("GET","market_insights/watchlist?query="+encodeURIComponent(this.watchQuery.trim()));this.watchResults=r.results||[];}
+    catch(e){this.watchError="Sökning misslyckades";}
+    finally{this.watchBusy=false;this.render();}
+  }
+  async changeWatch(action,id){
+    if(this.watchBusy)return;
+    this.watchBusy=true;this.watchError="";this.render();
+    try{const r=await this._hass.callApi("POST","market_insights/watchlist",{action,id});this.watchRows=r.watchlist||[];this.watchError="Sparat. Integrationen laddas om automatiskt.";}
+    catch(e){this.watchError=e?.body?.error||"Ändring misslyckades";}
+    finally{this.watchBusy=false;this.render();}
+  }
+  watchWorkspace(){
+    const row=(r,action)=>'<div class="kv"><span>'+MI_ESC(r.symbol)+' · '+MI_ESC(r.name)+'<small class="rowmeta">'+MI_ESC(r.id)+'</small></span><button data-watch-action="'+action+'" data-watch-id="'+MI_ESC(r.id)+'" '+(this.watchBusy?"disabled":"")+'>'+(action==="add"?"+ Lägg till":"Ta bort")+'</button></div>';
+    return '<div class="panel lab"><div class="eyebrow">DYNAMIC WATCHLIST · CRYPTO</div><h3>Bevakning utanför Championship</h3><div class="muted">Max 20 extra instrument. Administratör krävs för ändringar. Sparad historik raderas inte när ett instrument tas bort.</div><div class="historycontrols"><input data-watch-query placeholder="Namn, symbol eller CoinGecko-ID" value="'+MI_ESC(this.watchQuery)+'"><button data-watch-search '+(this.watchBusy?"disabled":"")+'>Sök</button></div>'+(this.watchError?'<p>'+MI_ESC(this.watchError)+'</p>':"")+'<h3>Bevakade instrument ('+this.watchRows.length+')</h3>'+this.watchRows.map(r=>row(r,"remove")).join("")+'<h3>Sökresultat</h3>'+this.watchResults.filter(r=>!this.watchRows.some(w=>w.id===r.id)).map(r=>row(r,"add")).join("")+'</div>';
   }
   initLab(){
     if(this.lab)return;
@@ -269,6 +293,7 @@ class MarketInsightsCard extends HTMLElement {
       ${this.tab==="Signals"?'<div class="signalgrid">'+this.signalCenter()+'</div>':""}
       ${this.tab==="Championship"?this.championshipWorkspace():""}
       ${this.tab==="Backtesting"?this.labWorkspace():""}
+      ${this.tab==="Watchlist"?this.watchWorkspace():""}
       ${this.tab==="System"?'<div class="panel"><div class="eyebrow">SYSTEM CONTROL CENTER</div>'+[["Crypto collection",this.localTime(diag?.state)],["Received quotes",d.received_quotes],["Inserted rows",d.inserted_rows],["Polling interval",d.interval_minutes==null?null:d.interval_minutes+" min"],["Preseason",this.preseason()?.state],["Replay quotes",this.preseason()?.attributes?.quote_count],["Official season","Disabled"]].map(([k,v])=>'<div class="kv"><span>'+MI_ESC(k)+'</span><span>'+MI_ESC(v??"—")+'</span></div>').join("")+'</div>':""}
       <div class="foot"><span>MARKETINSIGHTS / PREMIUM</span><span>${MI_VERSION}</span></div></ha-card>`;
     this.shadowRoot.querySelectorAll("[data-lab]").forEach(el=>{el.oninput=()=>{this.lab[el.dataset.lab]=el.value;};});
@@ -276,6 +301,9 @@ class MarketInsightsCard extends HTMLElement {
     const runLab=this.shadowRoot.querySelector("[data-lab-run]");if(runLab)runLab.onclick=()=>this.runLab();
     const report=this.shadowRoot.querySelector("[data-lab-report]");if(report)report.onchange=()=>this.loadLab(report.value);
     this.shadowRoot.querySelectorAll("[data-lab-strategy]").forEach(el=>el.onclick=()=>{this.labStrategy=el.dataset.labStrategy;this.render();});
+    const wq=this.shadowRoot.querySelector("[data-watch-query]");if(wq){wq.oninput=()=>{this.watchQuery=wq.value;};wq.onkeydown=e=>{if(e.key==="Enter")this.searchWatch();};}
+    const ws=this.shadowRoot.querySelector("[data-watch-search]");if(ws)ws.onclick=()=>this.searchWatch();
+    this.shadowRoot.querySelectorAll("[data-watch-action]").forEach(b=>b.onclick=()=>this.changeWatch(b.dataset.watchAction,b.dataset.watchId));
     this.bindChartHover();
     this.shadowRoot.querySelectorAll("[data-chart-panel]").forEach(b=>b.onclick=()=>{this.chartPanel=this.chartPanel===b.dataset.chartPanel?null:b.dataset.chartPanel;this.render();});
     this.shadowRoot.querySelectorAll("[data-history-mode]").forEach(b=>b.onclick=()=>{this.external=b.dataset.historyMode==="external";this.history=[];this.historyKey="";this.request++;this.loadHistory(true);this.render();});

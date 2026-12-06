@@ -2,11 +2,11 @@
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from ..history import HistoryPoint, HistoryResult
-from ..const import COINS
+from ..watchlist import valid_id
 from .client import ProviderError
 
 def validate_demo(request, now):
-    if request.instrument_id not in {f"crypto:{c}" for c in COINS}:
+    if not request.instrument_id.startswith("crypto:") or not valid_id(request.instrument_id.removeprefix("crypto:")):
         raise ValueError("Unsupported CoinGecko instrument")
     if request.currency not in ("SEK", "USD"):
         raise ValueError("Only SEK and USD history currently supported")

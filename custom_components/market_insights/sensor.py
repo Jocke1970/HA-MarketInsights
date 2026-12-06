@@ -8,6 +8,7 @@ from .providers.twelve_parser import instrument_id
 async def async_setup_entry(hass, entry, async_add_entities):
     coordinator = entry.runtime_data
     entities = [MarketPriceSensor(coordinator, entry.entry_id, coin, COINS[coin]) for coin in coordinator.coins]
+    entities.extend(MarketPriceSensor(coordinator, entry.entry_id, coin, row["symbol"]+" ("+coin+")") for coin,row in coordinator.watchlist.items())
     entities.append(CollectionSensor(coordinator, entry.entry_id))
     entities.append(PreseasonSensor(coordinator, entry.entry_id))
     for coin in coordinator.coins:
@@ -48,7 +49,13 @@ class MarketPriceSensor(CoordinatorEntity, SensorEntity):
     @property
     def extra_state_attributes(self):
         q = self.quote
-        attrs = {"interval_minutes": self.coordinator.update_interval.total_seconds() / 60}
+        attrs = {"interval_minutes": self.coordinator.update_interval.total_seconds() / 60, "instrument_id": self.key}
+        if self.key.startswith("crypto:"):
+            coin = self.key.removeprefix("crypto:")
+            watch = getattr(self.coordinator, "watchlist", {}).get(coin)
+            attrs.update({"coin_id":coin,"watch_only":watch is not None,"symbol":watch["symbol"] if watch else COINS.get(coin,coin)})
+            if watch:
+                attrs["instrument_name"] = watch["name"]
         if not q:
             return attrs
         attrs.update({"source": q.source, "observed_at": q.observed_at.isoformat(), "received_at": q.received_at.isoformat()})

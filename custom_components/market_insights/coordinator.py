@@ -22,6 +22,9 @@ class MarketCoordinator(DataUpdateCoordinator):
         self.history_cache = HistoryCache(self.client)
         self.store = None
         self.coins = entry.options.get(CONF_COINS, list(COINS))
+        from .watchlist import normalize
+        self.watchlist = normalize(entry.options.get("watchlist", []), self.coins)
+        self.all_coins = list(dict.fromkeys([*self.coins, *self.watchlist]))
         self.usd_quotes = {}
         self.last_received = None
         self.inserted = 0
@@ -34,7 +37,7 @@ class MarketCoordinator(DataUpdateCoordinator):
 
     async def _async_update_data(self):
         try:
-            quotes = await self.client.fetch(self.coins, include_usd=True)
+            quotes = await self.client.fetch(self.all_coins, include_usd=True)
             primary = [q for q in quotes if q.currency == "SEK"]
             self.usd_quotes = {q.instrument_id: q for q in quotes if q.currency == "USD"}
             self.inserted = await self.hass.async_add_executor_job(self.store.append, primary)
