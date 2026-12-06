@@ -43,3 +43,12 @@ Main and stable releases remain deliberately manual. HA runtime and live provide
 - Browser-local per-index header/ticker preferences; provider names and polling intervals in section headers, detailed source diagnostics in System.
 - Local index charts use active Easy Stock source snapshots (HA state time, not trade time); 30D/1Y uses cached Easy Stock daily series via authenticated local API, dates labelled as exchange dates. No additional Yahoo requests. Direct Yahoo uses real observed timestamps. Intraday backfill and last-session minigraphs remain future work.
 - Championship rules and crypto/stock/FX collection unchanged. HA browser and weekday session transitions require runtime validation.
+
+## 2026.12.0b15 — Discovery and watchlist beta
+
+- Graded chart axes, collapsible provider diagnostics and local crypto icon cache.
+- Technical signals for watch-only crypto and separately sampled USD equity analysis; coverage gating and explicit missing/stale states. No changes to Championship rules or participants.
+- Dynamic NASDAQ USD common-stock watchlist, validated provider identity, eight total Twelve Data instruments including FX.
+- Crypto Discovery: top 100 by market cap, hourly cache, six-hour trending, manual admin-only watchlist additions; heuristic screening score, not a trading signal.
+- Hardened cache freshness, PNG chunk validation, one icon attempt per cycle, stock budget guard and frontend filtering.
+- HA runtime/provider tests remain pending; equity session calendar and external stock history are incomplete. Existing SVG branding is retained; original approved raster branding requires separate asset integration if not included.

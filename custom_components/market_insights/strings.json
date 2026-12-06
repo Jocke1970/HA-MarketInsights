@@ -43,9 +43,13 @@
           "twelve_key": "Optional Twelve Data API key",
           "twelve_symbols": "US equities and FX",
           "index_symbols": "Market indices",
-          "index_source": "Index data source"
+          "index_source": "Index data source",
+          "discovery_enabled": "Enable Crypto Discovery"
         }
       }
+    },
+    "error": {
+      "stock_budget": "Maximum eight Twelve Data instruments, including watchlist stocks and FX. Remove a watch or deselect an instrument first."
     }
   }
 }
