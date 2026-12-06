@@ -48,9 +48,10 @@ class MarketPriceSensor(CoordinatorEntity, SensorEntity):
     @property
     def extra_state_attributes(self):
         q = self.quote
+        attrs = {"interval_minutes": self.coordinator.update_interval.total_seconds() / 60}
         if not q:
-            return {}
-        attrs = {"source": q.source, "observed_at": q.observed_at.isoformat(), "received_at": q.received_at.isoformat()}
+            return attrs
+        attrs.update({"source": q.source, "observed_at": q.observed_at.isoformat(), "received_at": q.received_at.isoformat()})
         usd = getattr(self.coordinator, "usd_quotes", {}).get(self.key)
         if usd is not None and usd.observed_at == q.observed_at and usd.received_at == q.received_at:
             attrs["price_usd"] = float(usd.price)
