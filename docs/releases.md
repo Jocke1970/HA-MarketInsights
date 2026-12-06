@@ -28,3 +28,11 @@ Main and stable releases remain deliberately manual. HA runtime and live provide
 - Skip unrelated HA state updates and preserve ticker animation time across necessary redraws; pause without rerender.
 - Full-width sparklines, rounded zero trends, native USD fallback for stocks when synchronized SEK conversion is unavailable.
 - HA browser and live ZKJ validation pending. No changes to competition rules.
+
+## 2026.12.0b13 — Index collection backend
+
+- Optional index source: Disabled (default), Easy Stock (local HA entities), or experimental direct Yahoo. Sources are mutually exclusive.
+- Discover enabled Easy Stock sensors by registry platform, exact symbol and currency; read every 15 minutes without additional provider calls. Store deduplicated HA-state snapshots separately in indices.sqlite3; never use HA timestamps as exchange timestamps.
+- Direct Yahoo backup: 30-minute polling and separate historical 15-minute bars; experimental, not required for Easy Stock.
+- Index sensors report points, native reference currency and source diagnostics. No Championship changes.
+- Ticker phase fallback on tab redraw. Index frontend, historical API adapter and authoritative trading calendars deferred. HA runtime verification pending.

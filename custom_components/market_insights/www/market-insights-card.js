@@ -1,5 +1,5 @@
-/* MarketInsights Premium — 2026.12.0b12 */
-const MI_VERSION = "2026.12.0b12";
+/* MarketInsights Premium — 2026.12.0b13 */
+const MI_VERSION = "2026.12.0b13";
 const MI_DEFAULTS = ["btc","eth","sol","xrp","ada","aapl","msft","nvda","tsla","usd_sek","eur_sek"].map(s=>"sensor.marketinsights_"+s+"_price");
 const MI_ESC = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const MI_NUM = (v, digits=2) => Number(v).toLocaleString("sv-SE",{maximumFractionDigits:digits});
