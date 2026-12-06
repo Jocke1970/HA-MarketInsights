@@ -4,6 +4,7 @@ from homeassistant.components.sensor import SensorEntity, SensorDeviceClass, Sen
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .const import COINS, DOMAIN, CONF_TWELVE_KEY, CONF_TWELVE_SYMBOLS, TWELVE_SYMBOLS
 from .providers.twelve_parser import instrument_id
+from .stock_watchlist import normalize_stocks
 
 async def async_setup_entry(hass, entry, async_add_entities):
     coordinator = entry.runtime_data
@@ -27,7 +28,8 @@ async def async_setup_entry(hass, entry, async_add_entities):
         if indices.symbols:
             async_add_entities([IndexSensor(indices,entry.entry_id,s) for s in indices.symbols],update_before_add=False)
             await indices.async_refresh()
-    if entry.options.get(CONF_TWELVE_KEY, "").strip() and entry.options.get(CONF_TWELVE_SYMBOLS, list(TWELVE_SYMBOLS)):
+    from .stock_watchlist import active_symbols
+    if entry.options.get(CONF_TWELVE_KEY, "").strip() and active_symbols(entry.options):
         from .coordinator import TwelveCoordinator
         extra = TwelveCoordinator(hass, entry, coordinator.store)
         async_add_entities([TwelveSensor(extra, entry.entry_id, symbol) for symbol in extra.symbols], update_before_add=False)
@@ -92,14 +94,14 @@ class CollectionSensor(CoordinatorEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self):
-        return {"active_coins":self.coordinator.all_coins,"inserted_rows":self.coordinator.inserted,"received_quotes":len(self.coordinator.data or {}),"interval_minutes":self.coordinator.update_interval.total_seconds()/60}
+        return {"active_coins":self.coordinator.all_coins,"active_stocks":list(normalize_stocks(self.coordinator.entry.options.get("stock_watchlist",[]))),"inserted_rows":self.coordinator.inserted,"received_quotes":len(self.coordinator.data or {}),"interval_minutes":self.coordinator.update_interval.total_seconds()/60}
 
 class TwelveSensor(MarketPriceSensor):
     def __init__(self, coordinator, entry_id, symbol):
         super().__init__(coordinator, entry_id, symbol, symbol)
         self.key = instrument_id(symbol)
         self._attr_unique_id = entry_id + "_twelve_" + symbol
-        self._attr_native_unit_of_measurement = TWELVE_SYMBOLS[symbol]
+        self._attr_native_unit_of_measurement = TWELVE_SYMBOLS.get(symbol,"USD")
 
     @property
     def available(self):
@@ -109,6 +111,11 @@ class TwelveSensor(MarketPriceSensor):
     def extra_state_attributes(self):
         attrs = super().extra_state_attributes
         symbol = self.key.removeprefix("equity:XNAS:") if self.key.startswith("equity:") else self.key.removeprefix("fx:").replace(":", "/")
+        attrs["symbol"] = symbol
+        watch=self.coordinator.stock_watchlist.get(symbol)
+        attrs["watch_only"] = watch is not None
+        if watch:
+            attrs["instrument_name"]=watch["name"]
         attrs["provider_status"] = self.coordinator.client.diagnostics.get(symbol, "waiting")
         attrs["market_open"] = self.coordinator.client.market_open.get(symbol)
         if self.key.startswith("equity:"):

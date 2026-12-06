@@ -1,0 +1,21 @@
+import unittest
+from custom_components.market_insights.stock_watchlist import normalize_stocks,active_symbols,stock_search_rows
+from custom_components.market_insights.providers.twelve_parser import parse_quote
+from datetime import datetime,timezone
+
+class StockWatchTests(unittest.TestCase):
+    def test_limit_and_identity(self):
+        rows=[{"symbol":"AMD","name":"AMD"},{"symbol":"INTC","name":"Intel"}]
+        self.assertEqual(len(active_symbols({"stock_watchlist":rows})),8)
+        self.assertEqual(normalize_stocks(rows)["AMD"]["type"],"stock")
+        with self.assertRaises(ValueError):
+            normalize_stocks([{"symbol":"AAPL","name":"Apple"}])
+    def test_search_filter(self):
+        row={"symbol":"AMD","instrument_name":"AMD","mic_code":"XNAS","currency":"USD","instrument_type":"Common Stock"}
+        self.assertEqual(len(stock_search_rows({"data":[row,{**row,"symbol":"IBM","mic_code":"XNYS"}]})),1)
+    def test_quote_identity(self):
+        payload={"symbol":"AMD","currency":"USD","mic_code":"XNAS","timestamp":1760000000,"close":"100"}
+        now=datetime(2026,12,6,tzinfo=timezone.utc)
+        self.assertEqual(parse_quote("AMD",payload,now,watch_stock=True).instrument_id,"equity:XNAS:AMD")
+        with self.assertRaises(ValueError):
+            parse_quote("AMD",{**payload,"mic_code":"XNYS"},now,watch_stock=True)

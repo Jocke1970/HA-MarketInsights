@@ -7,8 +7,12 @@ from ..const import TWELVE_SYMBOLS
 def instrument_id(symbol):
     return "fx:" + symbol.replace("/", ":") if "/" in symbol else "equity:XNAS:" + symbol
 
-def parse_quote(symbol, payload, received):
-    currency = TWELVE_SYMBOLS[symbol]
+def parse_quote(symbol, payload, received, *, watch_stock=False):
+    if watch_stock:
+        from ..stock_watchlist import valid_symbol
+        if not valid_symbol(symbol) or payload.get("mic_code")!="XNAS":
+            raise ValueError("Expected NASDAQ equity")
+    currency = "USD" if watch_stock else TWELVE_SYMBOLS[symbol]
     if payload.get("symbol") != symbol or payload.get("status") == "error":
         raise ValueError("Unexpected symbol or provider error")
     if "/" in symbol:

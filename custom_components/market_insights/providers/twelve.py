@@ -14,14 +14,27 @@ class TwelveClient:
         self.diagnostics = {}
         self.market_open = {}
 
-    async def fetch(self, symbols):
+    async def search_stocks(self, query):
+        from ..stock_watchlist import stock_search_rows
+        try:
+            async with self.session.get("https://api.twelvedata.com/symbol_search",params={"symbol":query,"outputsize":30},headers={"Authorization":"apikey "+self.key},timeout=aiohttp.ClientTimeout(total=15),allow_redirects=False) as response:
+                if response.status!=200:
+                    raise ProviderError("Stock search unavailable")
+                payload=await response.json()
+                if not isinstance(payload,dict) or payload.get("status")=="error":
+                    raise ProviderError("Stock search unavailable")
+                return stock_search_rows(payload)
+        except (aiohttp.ClientError,asyncio.TimeoutError,ValueError):
+            raise ProviderError("Stock search failed") from None
+
+    async def fetch(self, symbols, *, watch_stocks=()):
         quotes = []
         self.diagnostics = {}
         self.market_open = {}
         for symbol in symbols:
             try:
                 async with self.session.get("https://api.twelvedata.com/quote",
-                    params={"symbol":symbol,"interval":"1min"},
+                    params={"symbol":symbol,"interval":"1min",**({"mic_code":"XNAS"} if symbol in watch_stocks else {})},
                     headers={"Authorization":"apikey "+self.key},
                     timeout=aiohttp.ClientTimeout(total=15), allow_redirects=False) as response:
                     if response.status in (401, 403, 429):
@@ -40,7 +53,7 @@ class TwelveClient:
                         if code in (401, 403, 429):
                             break
                         continue
-                    quotes.append(parse_quote(symbol, payload, datetime.now(timezone.utc)))
+                    quotes.append(parse_quote(symbol, payload, datetime.now(timezone.utc),watch_stock=symbol in watch_stocks))
                     flag = payload.get("is_market_open")
                     self.market_open[symbol] = flag if isinstance(flag, bool) else None
                     self.diagnostics[symbol] = "ok"

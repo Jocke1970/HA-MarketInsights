@@ -1,0 +1,2 @@
+# Stock Watchlist b15
+NASDAQ common stock, USD only, Twelve Data search and validated quote before add. Existing configured symbols retain priority. Maximum eight total Twelve Data symbols, including FX (48 polling cycles/day, up to 384 quote calls/day, plus search/validation and reloads). Provider entitlement and actual response fields must be verified in HA. No changes to championship. Removing a watch does not delete SQLite history. No international exchange support yet.

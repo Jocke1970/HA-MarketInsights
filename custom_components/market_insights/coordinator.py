@@ -63,7 +63,9 @@ class MarketCoordinator(DataUpdateCoordinator):
 class TwelveCoordinator(DataUpdateCoordinator):
     def __init__(self, hass, entry, store):
         self.client = TwelveClient(async_get_clientsession(hass), entry.options[CONF_TWELVE_KEY])
-        self.symbols = [s for s in entry.options.get(CONF_TWELVE_SYMBOLS, list(TWELVE_SYMBOLS)) if s in TWELVE_SYMBOLS]
+        from .stock_watchlist import active_symbols,normalize_stocks
+        self.stock_watchlist=normalize_stocks(entry.options.get("stock_watchlist",[]))
+        self.symbols=active_symbols(entry.options)
         self.store = store
         self.analysis = {}
         super().__init__(hass, _LOGGER, name="market_insights_twelve", config_entry=entry,
@@ -71,7 +73,7 @@ class TwelveCoordinator(DataUpdateCoordinator):
 
     async def _async_update_data(self):
         try:
-            quotes = await self.client.fetch(self.symbols)
+            quotes = await self.client.fetch(self.symbols,watch_stocks=self.stock_watchlist)
             await self.hass.async_add_executor_job(self.store.append, quotes)
             from .analysis.equity import assess_equity
             now = datetime.now(timezone.utc)
