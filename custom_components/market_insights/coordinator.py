@@ -24,6 +24,9 @@ class MarketCoordinator(DataUpdateCoordinator):
         from .icon_cache import IconCache
         self.icons = IconCache(hass.config.path(DOMAIN),self.client)
         self.icon_task = None
+        from .discovery import DiscoveryCache
+        self.discovery = DiscoveryCache(self.client)
+        self.discovery_task = None
         self.entry = entry
         self.coins = entry.options.get(CONF_COINS, list(COINS))
         from .watchlist import normalize
@@ -54,6 +57,8 @@ class MarketCoordinator(DataUpdateCoordinator):
                 self.preseason = {"status":"error"}
             if self.icon_task is None or self.icon_task.done():
                 self.icon_task = self.entry.async_create_background_task(self.hass,self.icons.ensure(self.hass,self.all_coins),"market_insights_icon_cache")
+            if self.entry.options.get("discovery_enabled",True) and (self.discovery_task is None or self.discovery_task.done()):
+                self.discovery_task=self.entry.async_create_background_task(self.hass,self.discovery.refresh(),"market_insights_discovery")
             return {q.instrument_id: q for q in primary}
         except AuthenticationError as exc:
             raise ConfigEntryAuthFailed(str(exc)) from None

@@ -64,6 +64,7 @@ class MarketOptionsFlow(config_entries.OptionsFlow):
         if user_input is not None:
             return self.async_create_entry(title="", data={**self.config_entry.options, **user_input})
         return self.async_show_form(step_id="init", data_schema=vol.Schema({
+            vol.Required("discovery_enabled",default=self.config_entry.options.get("discovery_enabled",True)): bool,
             vol.Required('index_source',default=self.config_entry.options.get('index_source','yahoo' if self.config_entry.options.get('index_enabled') else 'disabled')): vol.In({'disabled':'Disabled','easy_stock':'Easy Stock (HA entities)','yahoo':'Yahoo (experimental direct)'}),
             vol.Required('index_symbols',default=self.config_entry.options.get('index_symbols',list(INDICES))): cv.multi_select({s:r[0] for s,r in INDICES.items()}),
             vol.Required(CONF_INTERVAL, default=self.config_entry.options.get(CONF_INTERVAL, DEFAULT_INTERVAL)): vol.All(vol.Coerce(int), vol.Range(min=10, max=120)),

@@ -130,3 +130,17 @@ class AsyncCoinGeckoClient:
         if not isinstance(row,dict) or row.get("id")!=coin or not isinstance(row.get("image"),dict):
             return None
         return row["image"].get("small")
+
+    async def _discovery_get(self,path,params=None):
+        async with self.session.get("https://api.coingecko.com/api/v3/"+path,params=params,
+            headers={"x-cg-demo-api-key":self.key,"Accept":"application/json"},
+            timeout=aiohttp.ClientTimeout(total=15),allow_redirects=False) as response:
+            if response.status!=200:
+                raise ProviderError(f"CoinGecko discovery HTTP {response.status}")
+            return await response.json()
+
+    async def discovery_markets(self):
+        return await self._discovery_get("coins/markets",{"vs_currency":"usd","order":"market_cap_desc","per_page":100,"page":1,"sparkline":"false","price_change_percentage":"1h,24h,7d"})
+
+    async def discovery_trending(self):
+        return await self._discovery_get("search/trending")
