@@ -9,3 +9,6 @@ UI target: header index chips with index points and previous-session percentage 
 Provider references: https://twelvedata.com/indices ; https://twelvedata.com/pricing ; https://support.twelvedata.com/en/articles/5620513-how-to-find-all-available-symbols-at-twelve-data
 
 Pending: account-level probe, exact symbol and exchange mapping, licensing/plan display rights, implementation and runtime tests.
+
+## b14 UI
+Index entities auto-discovered by instrument_id. Global bar and Indices workspace, points only, previous-close trend, provider-labelled session status. Header/ticker toggles per instrument in System, browser-local. Index chart uses actual HA Recorder snapshots marked active by source, not historical Yahoo bars; no extra provider calls. No authoritative calendar yet. Provider diagnostics distinguish HA state update from quote observation.

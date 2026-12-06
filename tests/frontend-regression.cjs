@@ -32,3 +32,23 @@ c._hass.states["sensor.marketinsights_crypto_last_collection"].attributes.active
 assert.equal(c.entities().includes(zkj),false);
 assert.equal(c.detailOpen,false);
 console.log("Frontend regressions passed");
+
+const idx="sensor.marketinsights_omxs30_index";
+c._hass.states[idx]=state(idx,3359.21,{instrument_id:"index:^OMX",index_name:"OMXS30",symbol:"^OMX",unit_of_measurement:"pts",source:"easy_stock",interval_minutes:15,change_percent:-.097,market_state:"CLOSED",source_entity:"sensor.omx"});
+assert.equal(c.entities().includes(idx),true);
+assert.equal(c.category(idx),"Indices");
+assert.equal(c.displayUnit(idx),"pts");
+assert.equal(c.displayValue(idx),3359.21);
+assert.equal(c.coinId(idx),undefined);
+assert.equal(c.trendValue(idx),-.097);
+assert.equal(c.marketStatus(idx),"CLOSED (provider)");
+assert.equal(c.providerName(idx),"Easy Stock / Yahoo Finance");
+assert.equal(c.historyPoints(idx,[c._hass.states[idx]]).length,0);
+assert.match(c.globalBar(),/OMXS30/);
+assert.match(c.providerWorkspace(),/sensor.omx/);
+c.indexPrefs["index:^OMX"]={header:false,ticker:false};
+assert.equal(c.globalBar(),"");
+assert.doesNotMatch(c.ticker(),/OMXS30/);
+c.tab="Indices";
+assert.equal(c.visibleEntities().length,1);
+assert.equal(c.visibleEntities()[0],idx);
