@@ -16,3 +16,13 @@ class IndexStore:
             before=db.total_changes
             db.executemany("INSERT OR IGNORE INTO index_bars VALUES (?,?,?,?)",rows)
             return db.total_changes-before
+
+    def append_external(self,records):
+        """Store snapshots without pretending their HA timestamps are market ticks."""
+        import json
+        with closing(sqlite3.connect(self.path)) as db,db:
+            db.execute("CREATE TABLE IF NOT EXISTS external_index_snapshots (symbol TEXT, entity TEXT, state_updated TEXT, received TEXT, payload TEXT, PRIMARY KEY(symbol,entity,state_updated))")
+            before=db.total_changes
+            db.executemany("INSERT OR IGNORE INTO external_index_snapshots VALUES (?,?,?,?,?)",
+                [(r["symbol"],r["source_entity"],r["source_state_updated_at"],r["received_at"],json.dumps(r,sort_keys=True)) for r in records])
+            return db.total_changes-before

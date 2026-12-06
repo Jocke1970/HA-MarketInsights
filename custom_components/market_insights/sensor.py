@@ -15,7 +15,13 @@ async def async_setup_entry(hass, entry, async_add_entities):
         for metric in ('market_score','risk_score'):
             entities.append(ScoreSensor(coordinator, entry.entry_id, coin, metric))
     async_add_entities(entities)
-    if entry.options.get('index_enabled', False):
+    if entry.options.get('index_source', 'disabled') == 'easy_stock':
+        from .easy_stock_coordinator import EasyStockCoordinator
+        external=EasyStockCoordinator(hass,entry,coordinator.store)
+        if external.symbols:
+            async_add_entities([ExternalIndexSensor(external,entry.entry_id,s) for s in external.symbols],update_before_add=False)
+            await external.async_refresh()
+    elif entry.options.get('index_source', 'disabled') == 'yahoo':
         from .index_coordinator import IndexCoordinator
         indices=IndexCoordinator(hass,entry,coordinator.store)
         if indices.symbols:
@@ -185,4 +191,16 @@ class IndexSensor(CoordinatorEntity,SensorEntity):
             attrs.update({k:v for k,v in m.items() if k!="chart_points"})
             attrs.update({"observed_at":q.observed_at.isoformat(),"received_at":q.received_at.isoformat(),
                           "reference_currency":q.currency,"historical_points":len(m["chart_points"])})
+        return attrs
+
+class ExternalIndexSensor(IndexSensor):
+    @property
+    def native_value(self):
+        return float(self.record["price"]) if self.record else None
+    @property
+    def extra_state_attributes(self):
+        attrs={"instrument_id":"index:"+self.symbol,"source":"easy_stock","interval_minutes":15,
+               "provider_status":self.coordinator.diagnostics.get(self.symbol,"waiting")}
+        if self.record:
+            attrs.update({k:v for k,v in self.record.items() if k!="price"})
         return attrs
