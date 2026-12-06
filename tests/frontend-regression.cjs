@@ -57,3 +57,5 @@ const daily=c.dailyIndexPoints([["2026-12-04",3359.21],["2026-12-03",3362.48],["
 assert.equal(daily.length,2);
 assert.equal(daily[0].day,"2026-12-03");
 assert.equal(daily[1].v,3359.21);
+
+for(const values of [[3175.06,3362.48],[.0000123,.0000124],[10000,10000],[0,0]]){const scale=c.axisScale(values);assert.ok(scale.lo<=Math.min(...values));assert.ok(scale.hi>=Math.max(...values));assert.ok(scale.hi>scale.lo);assert.ok(scale.ticks.length>=2&&scale.ticks.length<=8);assert.ok(scale.ticks.every(Number.isFinite));}

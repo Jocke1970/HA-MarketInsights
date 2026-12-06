@@ -179,19 +179,34 @@ class MarketInsightsCard extends HTMLElement {
     const duration=this.spanLabel(span);
     return '<span class="trend '+(v>0?'up':v<0?'down':'muted')+'" title="Kursförändring mellan första och sista tillgängliga Recorder-värdet">'+(v>0?'↗ +':v<0?'↘ ':'→ ')+MI_NUM(v,2)+' % <small class="trend-duration">('+MI_ESC(duration)+')</small></span>';
   }
+  axisScale(values){
+    const min=Math.min(...values),max=Math.max(...values),padding=max===min?Math.max(Math.abs(max)*.005,1e-10):(max-min)*.04;
+    const raw=(max-min+2*padding)/4,base=10**Math.floor(Math.log10(raw)),step=([1,2,2.5,5,10].find(n=>n*base>=raw)||10)*base;
+    const lo=Math.floor((min-padding)/step)*step,hi=Math.ceil((max+padding)/step)*step;
+    const ticks=Array.from({length:Math.round((hi-lo)/step)+1},(_,i)=>lo+i*step);
+    const digits=Math.max(0,Math.min(15,Math.ceil(-Math.log10(step))+1));
+    return {lo,hi,ticks,digits};
+  }
+  axisGrid(scale,right=526,top=12,bottom=156){
+    return scale.ticks.map(v=>{const y=bottom-(bottom-top)*(v-scale.lo)/(scale.hi-scale.lo);return '<line x1="12" x2="'+right+'" y1="'+y+'" y2="'+y+'" stroke="#ffffff" opacity=".12" stroke-dasharray="4 5"/><text x="'+(right+6)+'" y="'+(y+3)+'" font-size="9" fill="#91a5bd">'+MI_ESC(MI_NUM(v,scale.digits))+'</text>';}).join("");
+  }
   chart(){
     const a=this.history;if(a.length<2)return '<div class="empty">'+(this.loading?"Hämtar historik…":MI_ESC(this.error||"Inväntar minst två historiska kursvärden"))+'</div>';
-    const vals=a.map(p=>p.v),lo=Math.min(...vals),hi=Math.max(...vals),span=hi-lo||Math.max(Math.abs(hi)*.001,.001),t0=a[0].t,dt=a.at(-1).t-t0||1;
-    const xy=a.map(p=>[12+596*(p.t-t0)/dt,155-138*(p.v-lo)/span]);
-    const line=xy.map(p=>p.join(",")).join(" "),area="12,165 "+line+" "+xy.at(-1)[0]+",165";
-    const color=a.at(-1).v>=a[0].v?"#48dcb6":"#fa778a";
-    return '<div class="chartwrap"><svg class="chart" viewBox="0 0 620 180" role="img" aria-label="Historisk kursgraf"><defs><linearGradient id="miGrad" x1="0" x2="0" y1="0" y2="1"><stop stop-color="'+color+'" stop-opacity=".28"/><stop offset="1" stop-color="'+color+'" stop-opacity="0"/></linearGradient></defs>'+[25,60,95,130,165].map(y=>'<line x1="12" x2="608" y1="'+y+'" y2="'+y+'" stroke="#ffffff" opacity=".07" stroke-dasharray="4 5"/>').join("")+'<polygon points="'+area+'" fill="url(#miGrad)"/><polyline points="'+line+'" fill="none" stroke="'+color+'" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><g data-crosshair visibility="hidden" pointer-events="none"><line data-cross-line y1="12" y2="165" stroke="#91a5bd" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/><circle data-cross-point r="3.5" fill="#e9f1fc" stroke="'+color+'" stroke-width="1.5"/></g></svg><div class="charttip" hidden></div></div><div class="axis"><span>'+MI_ESC(a[0].day||new Date(t0).toLocaleString("sv-SE",{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"}))+'</span><span>'+this.priceText(this.selected,lo)+' – '+this.priceText(this.selected,hi)+' '+MI_ESC(this.historyUnit())+'</span><span>'+MI_ESC(a.at(-1).day||new Date(a.at(-1).t).toLocaleString("sv-SE",{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"}))+'</span></div>';
+    const vals=a.map(p=>p.v),scale=this.axisScale(vals),t0=a[0].t,dt=a.at(-1).t-t0||1;
+    const xy=a.map(p=>[12+514*(p.t-t0)/dt,156-144*(p.v-scale.lo)/(scale.hi-scale.lo)]);
+    const line=xy.map(p=>p.join(",")).join(" "),area="12,156 "+line+" "+xy.at(-1)[0]+",156";
+    const color=a.at(-1).v>=a[0].v?"#48dcb6":"#fa778a",daily=!!a[0].day;
+    const format=t=>daily?new Date(t).toISOString().slice(0,10):new Intl.DateTimeFormat("sv-SE",{timeZone:this._hass?.config?.time_zone||"Europe/Stockholm",...(dt<=86400000?{hour:"2-digit",minute:"2-digit"}:{month:"short",day:"numeric"})}).format(t);
+    const xlabels=[0,.25,.5,.75,1].map((f,i)=>'<text x="'+(12+514*f)+'" y="174" text-anchor="'+(i===0?"start":i===4?"end":"middle")+'" font-size="9" fill="#91a5bd">'+MI_ESC(format(t0+dt*f))+'</text>').join("");
+    const prev=this._hass?.states[this.selected]?.attributes?.previous_close;
+    const ref=typeof prev==="number"&&Number.isFinite(prev)&&this.period===24&&this.category(this.selected)==="Indices"&&prev>=scale.lo&&prev<=scale.hi?'<line x1="12" x2="526" y1="'+(156-144*(prev-scale.lo)/(scale.hi-scale.lo))+'" y2="'+(156-144*(prev-scale.lo)/(scale.hi-scale.lo))+'" stroke="#eab86a" stroke-dasharray="5 4"><title>Previous close</title></line>':"";
+    return '<div class="chartwrap"><svg class="chart" viewBox="0 0 620 180" role="img" aria-label="Historisk kursgraf"><defs><linearGradient id="miGrad" x1="0" x2="0" y1="0" y2="1"><stop stop-color="'+color+'" stop-opacity=".28"/><stop offset="1" stop-color="'+color+'" stop-opacity="0"/></linearGradient></defs>'+this.axisGrid(scale)+xlabels+'<polygon points="'+area+'" fill="url(#miGrad)"/>'+ref+'<polyline points="'+line+'" fill="none" stroke="'+color+'" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><g data-crosshair visibility="hidden" pointer-events="none"><line data-cross-line y1="12" y2="156" stroke="#91a5bd" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/><circle data-cross-point r="3.5" fill="#e9f1fc" stroke="'+color+'" stroke-width="1.5"/></g></svg><div class="charttip" hidden></div></div><div class="axis"><span>'+MI_ESC(this.historyUnit())+'</span><span>'+this.priceText(this.selected,Math.min(...vals))+' – '+this.priceText(this.selected,Math.max(...vals))+'</span></div>';
   }
   bindChartHover(){
     const svg=this.shadowRoot.querySelector(".chart"),tip=this.shadowRoot.querySelector(".charttip");
     if(!svg||!tip||this.history.length<2)return;
     const points=this.history,first=points[0].t,last=points.at(-1).t,dt=last-first||1;
-    const values=points.map(p=>p.v),lo=Math.min(...values),hi=Math.max(...values),span=hi-lo||Math.max(Math.abs(hi)*.001,.001);
+    const scale=this.axisScale(points.map(p=>p.v));
     const group=svg.querySelector("[data-crosshair]"),line=svg.querySelector("[data-cross-line]"),dot=svg.querySelector("[data-cross-point]");
     const hide=()=>{group.setAttribute("visibility","hidden");tip.hidden=true;};
     svg.addEventListener("pointerleave",hide);
@@ -199,11 +214,11 @@ class MarketInsightsCard extends HTMLElement {
     svg.addEventListener("pointermove",e=>{
       const matrix=svg.getScreenCTM();if(!matrix)return;
       const cursor=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse());
-      const target=first+Math.max(0,Math.min(1,(cursor.x-12)/596))*dt;
+      const target=first+Math.max(0,Math.min(1,(cursor.x-12)/514))*dt;
       let l=0,r=points.length-1;
       while(l<r){const m=(l+r)>>1;if(points[m].t<target)l=m+1;else r=m;}
       const p=l>0&&target-points[l-1].t<=points[l].t-target?points[l-1]:points[l];
-      const x=12+596*(p.t-first)/dt,y=155-138*(p.v-lo)/span;
+      const x=12+514*(p.t-first)/dt,y=156-144*(p.v-scale.lo)/(scale.hi-scale.lo);
       line.setAttribute("x1",x);line.setAttribute("x2",x);dot.setAttribute("cx",x);dot.setAttribute("cy",y);
       group.setAttribute("visibility","visible");
       tip.textContent=(p.day?p.day+" · handelsdatum":this.localTime(new Date(p.t).toISOString()))+" · "+this.priceText(this.selected,p.v)+" "+this.historyUnit();
@@ -243,7 +258,7 @@ class MarketInsightsCard extends HTMLElement {
   }
   providerWorkspace(){
     const categories=["Crypto","Stocks","Forex","Indices"];
-    return '<div class="panel"><div class="eyebrow">DATA PROVIDERS</div>'+categories.map(category=>{const ids=this.entities().filter(id=>this.category(id)===category);if(!ids.length)return '<div class="kv"><span>'+category+'</span><span>Not configured / no entities</span></div>';const valid=ids.filter(id=>this.number(id)!==null).length;return '<div class="kv"><span>'+category+'<small class="rowmeta">'+MI_ESC(this.sourceSummary(ids))+'</small></span><span class="'+(valid===ids.length?"up":"muted")+'">'+valid+'/'+ids.length+' available</span></div>'+ids.map(id=>{const a=this._hass.states[id].attributes||{};return '<div class="kv"><span>'+MI_ESC(this.label(id))+'<small class="rowmeta">'+MI_ESC(a.source_entity||id)+'</small></span><span>'+MI_ESC(a.provider_status||(this.number(id)!==null?"available":"unavailable"))+'<small class="rowmeta">Received: '+MI_ESC(this.localTime(a.received_at))+'</small><small class="rowmeta">'+(a.timestamp_kind==="ha_state_update"?"HA state: "+MI_ESC(this.localTime(a.source_state_updated_at)):"Observed: "+MI_ESC(this.localTime(a.observed_at)))+'</small></span></div>';}).join("");}).join("")+'</div>';
+    return '<div class="panel"><div class="eyebrow">DATA PROVIDERS</div>'+categories.map(category=>{const ids=this.entities().filter(id=>this.category(id)===category);if(!ids.length)return '<div class="kv"><span>'+category+'</span><span>Not configured / no entities</span></div>';const valid=ids.filter(id=>this.number(id)!==null).length;return '<details data-section="provider-'+category+'" '+(this.open.has("provider-"+category)?"open":"")+'><summary>'+category+'<small>'+valid+'/'+ids.length+' available</small></summary><div class="details"><div class="muted">'+MI_ESC(this.sourceSummary(ids))+'</div>'+ids.map(id=>{const a=this._hass.states[id].attributes||{};return '<div class="kv"><span>'+MI_ESC(this.label(id))+'<small class="rowmeta">'+MI_ESC(a.source_entity||id)+'</small></span><span>'+MI_ESC(a.provider_status||(this.number(id)!==null?"available":"unavailable"))+'<small class="rowmeta">Received: '+MI_ESC(this.localTime(a.received_at))+'</small><small class="rowmeta">'+(a.timestamp_kind==="ha_state_update"?"HA state: "+MI_ESC(this.localTime(a.source_state_updated_at)):"Observed: "+MI_ESC(this.localTime(a.observed_at)))+'</small></span></div>';}).join("")+'</div></details>';}).join("")+'</div>';
   }
   indexSettings(){
     const ids=this.entities().filter(id=>this.category(id)==="Indices");
@@ -325,12 +340,12 @@ class MarketInsightsCard extends HTMLElement {
   labChart(result){
     const points=result.snapshots||[],valid=points.filter(p=>p.equity!=null&&Number.isFinite(Number(p.equity)));
     if(valid.length<2)return '<div class="muted">Otillräcklig värderingshistorik</div>';
-    const vals=valid.map(p=>Number(p.equity)),lo=Math.min(...vals),hi=Math.max(...vals),span=hi-lo||1;
-    const y=v=>145-120*(v-lo)/span;
+    const vals=valid.map(p=>Number(p.equity)),lo=Math.min(...vals),hi=Math.max(...vals),scale=this.axisScale(vals);
+    const y=v=>145-120*(v-scale.lo)/(scale.hi-scale.lo);
     let segments=[],line=[];
-    points.forEach((p,i)=>{if(p.equity==null||!Number.isFinite(Number(p.equity))){if(line.length)segments.push(line);line=[];return;}line.push((10+600*i/Math.max(1,points.length-1))+","+y(Number(p.equity)));});
+    points.forEach((p,i)=>{if(p.equity==null||!Number.isFinite(Number(p.equity))){if(line.length)segments.push(line);line=[];return;}line.push((12+514*i/Math.max(1,points.length-1))+","+y(Number(p.equity)));});
     if(line.length)segments.push(line);
-    return '<svg viewBox="0 0 620 160" style="width:100%" role="img" aria-label="Simulerad kapitalutveckling">'+[25,65,105,145].map(y=>'<line x1="10" x2="610" y1="'+y+'" y2="'+y+'" stroke="#ffffff" opacity=".1"/>').join("")+segments.map(s=>'<polyline points="'+s.join(" ")+'" fill="none" stroke="#48dcb6" stroke-width="2" vector-effect="non-scaling-stroke"/>').join("")+'</svg><div class="axis"><span>'+MI_ESC(this.localTime(points[0].at))+'</span><span>'+MI_NUM(lo)+' – '+MI_NUM(hi)+' SEK</span><span>'+MI_ESC(this.localTime(points.at(-1).at))+'</span></div>';
+    return '<svg viewBox="0 0 620 160" style="width:100%" role="img" aria-label="Simulerad kapitalutveckling">'+this.axisGrid(scale,526,25,145)+segments.map(s=>'<polyline points="'+s.join(" ")+'" fill="none" stroke="#48dcb6" stroke-width="2" vector-effect="non-scaling-stroke"/>').join("")+'</svg><div class="axis"><span>'+MI_ESC(this.localTime(points[0].at))+'</span><span>'+MI_NUM(lo)+' – '+MI_NUM(hi)+' SEK</span><span>'+MI_ESC(this.localTime(points.at(-1).at))+'</span></div>';
   }
   labWorkspace(){
     this.initLab();
@@ -378,7 +393,7 @@ class MarketInsightsCard extends HTMLElement {
       <div class="desktop ${this.chartPanel?"with-support":""}" ${es.length&&this.detailOpen?"":"hidden"}><div class="panel"><div class="line"><div><div class="eyebrow">${MI_ESC(this.label(id))} / ${MI_ESC(this.displayUnit(id))}</div><div class="price">${value===null?"—":this.priceText(id,value)} <span class="muted">${MI_ESC(this.displayUnit(id))}</span></div></div><div class="${change===null?"muted":change>=0?"up":"down"}">${change===null?"—":(change>=0?"+":"")+MI_NUM(change)+" %"}<div class="muted">Observerad period: ${a.length>1?this.spanLabel(a.at(-1).t-a[0].t):"—"}</div></div><div class="chart-tools"><button class="chart-tool" data-detail-close title="Stäng graf" aria-label="Stäng graf">×</button>${this.chartTool("market","Market watchlist",'<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="2" cy="6" r=".5"/><circle cx="2" cy="12" r=".5"/><circle cx="2" cy="18" r=".5"/>')}${this.chartTool("diagnostics","Backend & diagnostics",'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/>')}</div></div>
       <div class="ranges">${[[24,"24H"],[168,"7D"],[720,"30D"],[8760,"1Y"]].map(([h,l])=>'<button data-range="'+h+'" class="'+(this.period===h?"active":"")+'">'+l+'</button>').join("")}</div>${this.coinId(id)?'<div class="historycontrols"><button data-history-mode="local" class="'+(!this.external?"active":"")+'">Local</button><button data-history-mode="external" class="'+(this.external?"active":"")+'">On-demand</button>'+(this.external?'<label>Från <input type="date" data-start value="'+MI_ESC(this.customStart)+'"></label><label>Till (00 UTC) <input type="date" data-end value="'+MI_ESC(this.customEnd)+'"></label><button data-fetch-history>Hämta</button>':"")+'</div>':""}${this.chart()}<div class="muted" style="margin-top:8px">${MI_ESC(this.historySource)} · ${a.length} observationer · ingen interpolerad marknadsdata</div></div>
       <div class="side" ${this.chartPanel?"":"hidden"}>${this.chartPanel==="market"?this.supportPanel("market","Market watchlist",es.length+" instrument",es.map(e=>'<div class="kv"><span>'+MI_ESC(this.label(e))+'</span><span>'+(this.displayValue(e)===null?"—":this.priceText(e,this.displayValue(e))+" "+MI_ESC(this.displayUnit(e)))+'</span></div>').join("")):""}
-      ${this.chartPanel==="diagnostics"?this.supportPanel("diagnostics","Backend & diagnostics",poll!=null?MI_ESC(poll)+" min":"", [...(isCrypto?[["Senaste kryptoinsamling",diag?.state&&!["unknown","unavailable"].includes(diag.state)?this.localTime(diag.state):"—"],["Mottagna kurser",d.received_quotes??"—"],["Nya databasposter",d.inserted_rows??"—"]]:[]),["Pollingintervall",poll!=null?poll+" min":"—"],["Vald datakälla",this._hass.states[id]?.attributes.source??"—"],["Provider status",this._hass.states[id]?.attributes.provider_status??"—"],["Market status",this.marketStatus(id)],["Kursens tidsstämpel",this.localTime(this._hass.states[id]?.attributes.observed_at)],["Källentitet",selectedAttrs.source_entity??"—"],["HA state updated",this.localTime(selectedAttrs.source_state_updated_at)],["Mottagen",this.localTime(this._hass.states[id]?.attributes.received_at)],["Kursens ålder vid mottagandet",this.quoteAge(id)]].map(([k,v])=>'<div class="kv"><span>'+MI_ESC(k)+'</span><span>'+MI_ESC(v)+'</span></div>').join("")):""}
+      ${this.chartPanel==="diagnostics"?this.supportPanel("diagnostics","Backend & diagnostics",poll!=null?MI_ESC(poll)+" min":"", [...(isCrypto?[["Senaste kryptoinsamling",diag?.state&&!["unknown","unavailable"].includes(diag.state)?this.localTime(diag.state):"—"],["Mottagna kurser",d.received_quotes??"—"],["Nya databasposter",d.inserted_rows??"—"]]:[]),["Pollingintervall",poll!=null?poll+" min":"—"],["Vald datakälla",this.providerName(id)],["Provider status",this._hass.states[id]?.attributes.provider_status??"—"],["Market status",this.marketStatus(id)],["Kursens tidsstämpel",this.localTime(this._hass.states[id]?.attributes.observed_at)],["Källentitet",selectedAttrs.source_entity??"—"],["HA state updated",this.localTime(selectedAttrs.source_state_updated_at)],["Mottagen",this.localTime(this._hass.states[id]?.attributes.received_at)],["Kursens ålder vid mottagandet",this.quoteAge(id)]].map(([k,v])=>'<div class="kv"><span>'+MI_ESC(k)+'</span><span>'+MI_ESC(v)+'</span></div>').join("")):""}
       </div></div><div class="lower" ${this.tab==="Overview"||this.tab==="Crypto"?"":"hidden"}>${section("strategy","Strategy Championship","PRESEASON",this.championship())}
       ${section("analysis","Technical analysis",MI_ESC(this.label(id)),this.technical(id))}
       </div></div>
