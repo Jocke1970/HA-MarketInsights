@@ -80,7 +80,7 @@ class CollectionSensor(CoordinatorEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self):
-        return {"inserted_rows":self.coordinator.inserted,"received_quotes":len(self.coordinator.data or {}),"interval_minutes":self.coordinator.update_interval.total_seconds()/60}
+        return {"active_coins":self.coordinator.all_coins,"inserted_rows":self.coordinator.inserted,"received_quotes":len(self.coordinator.data or {}),"interval_minutes":self.coordinator.update_interval.total_seconds()/60}
 
 class TwelveSensor(MarketPriceSensor):
     def __init__(self, coordinator, entry_id, symbol):

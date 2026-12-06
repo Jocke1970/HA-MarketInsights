@@ -85,6 +85,8 @@ class AsyncCoinGeckoClient:
         except (aiohttp.ClientError, asyncio.TimeoutError, ValueError):
             raise ProviderError("CoinGecko search failed") from None
         rows=payload.get("coins",[]) if isinstance(payload,dict) else []
+        if not isinstance(rows,list):
+            raise ProviderError("Invalid search response")
         return [{"id":r["id"],"symbol":r["symbol"],"name":r["name"]} for r in rows[:20]
                 if isinstance(r,dict) and valid_id(r.get("id")) and isinstance(r.get("symbol"),str)
                 and 1<=len(r["symbol"])<=32 and isinstance(r.get("name"),str) and 1<=len(r["name"])<=120]
