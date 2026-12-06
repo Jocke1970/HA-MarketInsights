@@ -90,3 +90,26 @@ class AsyncCoinGeckoClient:
         return [{"id":r["id"],"symbol":r["symbol"],"name":r["name"]} for r in rows[:20]
                 if isinstance(r,dict) and valid_id(r.get("id")) and isinstance(r.get("symbol"),str)
                 and 1<=len(r["symbol"])<=32 and isinstance(r.get("name"),str) and 1<=len(r["name"])<=120]
+
+    async def coin_metadata(self, coin):
+        """Resolve exact provider ID, not a second fuzzy search."""
+        from ..watchlist import valid_id, normalize
+        if not valid_id(coin):
+            raise ValueError("Invalid ID")
+        try:
+            async with self.session.get(
+                f"https://api.coingecko.com/api/v3/coins/{coin}",
+                params={"localization":"false","tickers":"false","market_data":"false","community_data":"false","developer_data":"false","sparkline":"false"},
+                headers={"x-cg-demo-api-key":self.key,"Accept":"application/json"},
+                timeout=aiohttp.ClientTimeout(total=15),allow_redirects=False,
+            ) as response:
+                if response.status == 404:
+                    return None
+                if response.status != 200:
+                    raise ProviderError(f"CoinGecko metadata HTTP {response.status}")
+                row=await response.json()
+        except (aiohttp.ClientError, asyncio.TimeoutError):
+            raise ProviderError("CoinGecko metadata request failed") from None
+        if not isinstance(row,dict) or row.get("id")!=coin:
+            raise ProviderError("Unexpected CoinGecko metadata")
+        return normalize([{"id":coin,"symbol":row.get("symbol"),"name":row.get("name")}],[])[coin]

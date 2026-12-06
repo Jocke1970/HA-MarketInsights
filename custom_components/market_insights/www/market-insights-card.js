@@ -6,7 +6,7 @@ const MI_NUM = (v, digits=2) => Number(v).toLocaleString("sv-SE",{maximumFractio
 class MarketInsightsCard extends HTMLElement {
   constructor(){super();this.attachShadow({mode:"open"});this.period=24;this.external=false;this.historyCurrency="SEK";try{this.historyCurrency=localStorage.getItem("marketinsights.currency")==="USD"?"USD":"SEK";}catch(e){}this.hiddenOverview=new Set();try{this.hiddenOverview=new Set(JSON.parse(localStorage.getItem("marketinsights.hiddenOverview")||"[]"));}catch(e){}this.customStart="";this.customEnd="";this.historySource="HA Recorder";this.tab="Overview";this.champPeriod="season";this.selected=null;this.history=[];this.request=0;this.historyKey="";this.error="";this.loading=false;this.open=new Set();this.chartPanel=null;this.detailOpen=false;this.sparkPoints={};this.tickerPaused=false;this.watchQuery="";this.watchResults=[];this.watchRows=[];this.watchError="";this.watchBusy=false;this.lab=null;this.labBusy=false;this.labError="";this.labReports=[];this.labResult=null;this.labStrategy="combined";this.trends={};this.trendSpans={};this.trendKey="";this.trendRequest=0; }
   setConfig(config){this.config={...config};this.historyKey="";this.trendKey="";this.trendRequest++;this.trends={};this.selected=null;this.render();}
-  set hass(hass){this._hass=hass;if(!this.config)return;const entities=this.visibleEntities();if(!entities.includes(this.selected)){this.selected=entities[0]||null;if(!this.coinId(this.selected))this.external=false;this.history=[];this.historyKey="";this.request++;if(this.external&&this.detailOpen)this.loadHistory(true);}this.render();if(this.detailOpen)this.loadHistory();this.loadTrends();}
+  set hass(hass){this._hass=hass;if(!this.config)return;if(this.shadowRoot.activeElement?.matches?.("[data-watch-query],[data-lab]"))return;const entities=this.visibleEntities();if(!entities.includes(this.selected)){this.selected=entities[0]||null;if(!this.coinId(this.selected))this.external=false;this.history=[];this.historyKey="";this.request++;if(this.external&&this.detailOpen)this.loadHistory(true);}this.render();if(this.detailOpen)this.loadHistory();this.loadTrends();}
   getCardSize(){return 7;}
   getGridOptions(){return {columns:12,min_columns:6,rows:"auto"};}
   static getStubConfig(){return {type:"custom:market-insights-card"};}
@@ -313,6 +313,9 @@ class MarketInsightsCard extends HTMLElement {
     const selectedAttrs=this._hass.states[id]?.attributes||{},isCrypto=this.category(id)==="Crypto",poll=selectedAttrs.interval_minutes??(isCrypto?d.interval_minutes:null);
     const section=(key,title,sub,body)=>'<details data-section="'+key+'" '+(this.open.has(key)?"open":"")+'><summary><span>'+title+'</span><small>'+sub+'</small></summary><div class="details">'+body+'</div></details>';
     const marketView=["Overview","Crypto","Stocks","Forex"].includes(this.tab);
+    const editing=this.shadowRoot.activeElement;
+    const editKey=editing?.matches?.("[data-watch-query]")?"[data-watch-query]":editing?.matches?.("[data-lab]")?`[data-lab="${editing.dataset.lab}"]`:null;
+    const selection=editKey?[editing.selectionStart,editing.selectionEnd]:null;
     this.shadowRoot.innerHTML=`<style>
       :host{display:block;color:#e9f1fc;font-family:var(--primary-font-family,system-ui,sans-serif);--mi-accent:#48dcb6}
       ha-card{background:radial-gradient(ellipse at 92% 0%,#153d43 0%,transparent 42%),linear-gradient(145deg,#111b2b,#080f19 75%);border:1px solid #293a4c;border-radius:22px;overflow:hidden;padding:18px;box-shadow:0 12px 30px #0003;color:inherit}
@@ -350,6 +353,7 @@ class MarketInsightsCard extends HTMLElement {
     const closeDetail=this.shadowRoot.querySelector("[data-detail-close]");if(closeDetail)closeDetail.onclick=()=>{this.detailOpen=false;this.chartPanel=null;this.request++;this.render();};
     const pauseTicker=this.shadowRoot.querySelector("[data-ticker-pause]");if(pauseTicker)pauseTicker.onclick=()=>{this.tickerPaused=!this.tickerPaused;this.render();};
     this.shadowRoot.querySelectorAll("[data-overview-coin]").forEach(b=>b.onchange=()=>this.toggleOverview(b.dataset.overviewCoin));
+    if(editKey){const replacement=this.shadowRoot.querySelector(editKey);if(replacement&&!replacement.disabled){replacement.focus({preventScroll:true});if(selection[0]!=null&&selection[1]!=null)replacement.setSelectionRange(selection[0],selection[1]);}}
     this.bindChartHover();
     this.shadowRoot.querySelectorAll("[data-chart-panel]").forEach(b=>b.onclick=()=>{this.chartPanel=this.chartPanel===b.dataset.chartPanel?null:b.dataset.chartPanel;this.render();});
     this.shadowRoot.querySelectorAll("[data-history-mode]").forEach(b=>b.onclick=()=>{this.external=b.dataset.historyMode==="external";this.history=[];this.historyKey="";this.request++;this.loadHistory(true);this.render();});

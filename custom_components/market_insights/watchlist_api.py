@@ -50,8 +50,7 @@ class WatchlistView(HomeAssistantView):
                 if body["action"]=="add":
                     if coin in c.coins or coin in current or len(current)>=MAX_WATCH:
                         raise ValueError("Already watched or limit reached")
-                    candidates=await c.client.search(coin)
-                    row=next((r for r in candidates if r["id"]==coin),None)
+                    row=await c.client.coin_metadata(coin)
                     if row is None:
                         raise ValueError("Instrument not found")
                     quotes=await c.client.fetch([coin],include_usd=True)
@@ -68,7 +67,9 @@ class WatchlistView(HomeAssistantView):
                 normalize(rows,c.coins)
                 hass.config_entries.async_update_entry(entry,options={**entry.options,"watchlist":rows})
                 return self.json({"watchlist":rows,"reload_required":True})
-            except (ValueError,TypeError,KeyError):
-                return self.json({"error":"Invalid watchlist operation"},status_code=400)
+            except ValueError as exc:
+                return self.json({"error":str(exc) if str(exc) in {"Invalid ID","Already watched or limit reached","Instrument not found","No valid SEK quote","Not a watch-only instrument","Invalid action","Invalid or duplicate instrument","Invalid watchlist size"} else "Invalid watchlist operation"},status_code=400)
+            except (TypeError,KeyError):
+                return self.json({"error":"Invalid watchlist request"},status_code=400)
             except ProviderError:
                 return self.json({"error":"Provider unavailable or rate limited"},status_code=503)
