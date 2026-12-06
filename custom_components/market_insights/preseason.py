@@ -18,16 +18,16 @@ def plain(obj):
         return [plain(v) for v in obj]
     return obj
 
-def calculate(store,coins,now):
+def calculate(store,coins,now,watch_coins=()):
     universe=tuple(sorted((f"crypto:{c}","coingecko") for c in coins))
     season,_=seasons(universe)
     analysis={}
-    for instrument,source in universe:
+    for instrument,source in tuple(sorted(set(universe) | {(f"crypto:{c}","coingecko") for c in watch_coins})):
         history=store.history_as_of(instrument,"SEK",source,now-timedelta(minutes=7500),now)
         signals=evaluate(history,instrument,"SEK",source,now)
         series=build_series(history,now)
         first=signals[0]
-        analysis[instrument]={"status":__import__('json').loads(first.evidence_json)['assessment']['status'],"market_score":first.market_score,"risk_score":first.risk_score,"observations":first.observations,"required_observations":96,"indicators":plain(asdict(analyze(series))),"signals":[{"strategy":s.strategy,"action":str(s.action),"reason":s.reason} for s in signals]}
+        analysis[instrument]={"status":__import__('json').loads(first.evidence_json)['assessment']['status'],"market_score":first.market_score,"risk_score":first.risk_score,"observations":first.observations,"required_observations":96,"indicators":plain(asdict(analyze(series))),"signals":[{"strategy":s.strategy,"action":str(s.action),"reason":s.reason} for s in signals] if (instrument,source) in universe else [],"watch_only":(instrument,source) not in universe}
     phase=status(season,now)
     cutoff=min(now,season.end).astimezone(timezone.utc)
     cutoff=cutoff.replace(minute=cutoff.minute//15*15,second=0,microsecond=0)

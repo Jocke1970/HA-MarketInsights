@@ -44,7 +44,7 @@ class MarketCoordinator(DataUpdateCoordinator):
             self.last_received = datetime.now(timezone.utc)
             from .preseason import calculate
             try:
-                self.preseason = await self.hass.async_add_executor_job(calculate, self.store, self.coins, self.last_received)
+                self.preseason = await self.hass.async_add_executor_job(calculate, self.store, self.coins, self.last_received, tuple(self.watchlist))
             except Exception:
                 _LOGGER.exception("Preseason replay failed; quote collection remains available")
                 self.preseason = {"status":"error"}
