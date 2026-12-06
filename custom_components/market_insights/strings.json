@@ -41,7 +41,9 @@
           "interval": "Update interval (minutes)",
           "coins": "Cryptocurrencies",
           "twelve_key": "Optional Twelve Data API key",
-          "twelve_symbols": "US equities and FX"
+          "twelve_symbols": "US equities and FX",
+          "index_enabled": "Enable experimental Yahoo index collection",
+          "index_symbols": "Market indices"
         }
       }
     }

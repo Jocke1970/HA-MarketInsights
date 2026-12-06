@@ -15,6 +15,12 @@ async def async_setup_entry(hass, entry, async_add_entities):
         for metric in ('market_score','risk_score'):
             entities.append(ScoreSensor(coordinator, entry.entry_id, coin, metric))
     async_add_entities(entities)
+    if entry.options.get('index_enabled', False):
+        from .index_coordinator import IndexCoordinator
+        indices=IndexCoordinator(hass,entry,coordinator.store)
+        if indices.symbols:
+            async_add_entities([IndexSensor(indices,entry.entry_id,s) for s in indices.symbols],update_before_add=False)
+            await indices.async_refresh()
     if entry.options.get(CONF_TWELVE_KEY, "").strip() and entry.options.get(CONF_TWELVE_SYMBOLS, list(TWELVE_SYMBOLS)):
         from .coordinator import TwelveCoordinator
         extra = TwelveCoordinator(hass, entry, coordinator.store)
@@ -148,3 +154,35 @@ class ScoreSensor(CoordinatorEntity, SensorEntity):
     @property
     def extra_state_attributes(self):
         return {k:self.assessment.get(k) for k in ("status","observations","required_observations")}
+
+class IndexSensor(CoordinatorEntity,SensorEntity):
+    _attr_has_entity_name=True
+    _attr_native_unit_of_measurement="pts"
+    _attr_state_class=SensorStateClass.MEASUREMENT
+    _attr_icon="mdi:chart-line"
+    def __init__(self,coordinator,entry_id,symbol):
+        from .providers.yahoo_parser import INDICES
+        super().__init__(coordinator)
+        self.symbol=symbol
+        self._attr_name=INDICES[symbol][0]+" index"
+        self._attr_unique_id=entry_id+"_index_"+symbol
+        self._attr_device_info={"identifiers":{(DOMAIN,entry_id)},"name":"MarketInsights"}
+    @property
+    def record(self):
+        return (self.coordinator.data or {}).get(self.symbol)
+    @property
+    def available(self):
+        return super().available and self.record is not None
+    @property
+    def native_value(self):
+        return float(self.record[0].price) if self.record else None
+    @property
+    def extra_state_attributes(self):
+        attrs={"instrument_id":"index:"+self.symbol,"source":"yahoo_finance","interval_minutes":30,
+               "provider_status":self.coordinator.diagnostics.get(self.symbol,"waiting")}
+        if self.record:
+            q,m=self.record
+            attrs.update({k:v for k,v in m.items() if k!="chart_points"})
+            attrs.update({"observed_at":q.observed_at.isoformat(),"received_at":q.received_at.isoformat(),
+                          "reference_currency":q.currency,"historical_points":len(m["chart_points"])})
+        return attrs
