@@ -26,6 +26,14 @@ def assess_equity(quotes,now,market_open):
             continue
         buckets[bucket]=q
     samples=list(buckets.values())[-500:]
+    # Detect missing bins within observed sessions; do not assume holidays trade.
+    recent=samples[-REQUIRED:]
+    missing=0
+    for left,right in zip(recent,recent[1:]):
+        l,r=left.observed_at,right.observed_at
+        if l.astimezone(NY).date()==r.astimezone(NY).date():
+            missing+=max(0,int((r.timestamp()-1)//1800)-int((l.timestamp()-1)//1800)-1)
+    coverage=len(recent)/(len(recent)+missing) if recent else 0.0
     series=PriceSeries(tuple(float(q.price) for q in samples),tuple(q.observed_at for q in samples),0,30)
     a=analyze(series)
     last=samples[-1].observed_at if samples else None
@@ -34,6 +42,8 @@ def assess_equity(quotes,now,market_open):
         status="stale"
     elif market_open is None and status=="ready":
         status="market_status_unknown"
+    if status=="ready" and coverage<.9:
+        status="insufficient_coverage"
     signals=[]
     for strategy in STRATEGIES:
         action,reason="blocked",status
@@ -60,6 +70,6 @@ def assess_equity(quotes,now,market_open):
                     reason="mixed_indicators"
         signals.append({"strategy":strategy,"action":action,"reason":reason})
     return {"status":status,"observations":len(samples),"required_observations":REQUIRED,
-            "currency":"USD","timeframe":"30m sampled US session","signal_at":last.isoformat() if last else None,
+            "sample_coverage":coverage,"missing_session_bins":missing,"currency":"USD","timeframe":"30m sampled US session","signal_at":last.isoformat() if last else None,
             "market_open":market_open,"watch_only":True,"model_version":"equity-sample-1.0.0",
             "indicators":asdict(a),"signals":signals}

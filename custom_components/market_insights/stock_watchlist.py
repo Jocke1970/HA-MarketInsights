@@ -17,9 +17,15 @@ def normalize_stocks(rows):
             raise ValueError("Invalid or duplicate stock")
         result[s]={"id":s,"symbol":s,"name":n,"type":"stock"}
     return result
-def active_symbols(options):
+def configured_symbols(options):
     base=[s for s in options.get("twelve_symbols",list(TWELVE_SYMBOLS)) if s in TWELVE_SYMBOLS]
-    return list(dict.fromkeys(base+list(normalize_stocks(options.get("stock_watchlist",[])))))[:MAX_TWELVE]
+    return list(dict.fromkeys(base+list(normalize_stocks(options.get("stock_watchlist",[])))))
+def active_symbols(options):
+    return configured_symbols(options)[:MAX_TWELVE]
+
+def within_budget(options):
+    return len(configured_symbols(options))<=MAX_TWELVE
+
 def stock_search_rows(payload):
     rows=payload.get("data",[]) if isinstance(payload,dict) else []
     if not isinstance(rows,list):

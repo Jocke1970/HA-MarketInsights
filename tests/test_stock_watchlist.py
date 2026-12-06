@@ -19,3 +19,9 @@ class StockWatchTests(unittest.TestCase):
         self.assertEqual(parse_quote("AMD",payload,now,watch_stock=True).instrument_id,"equity:XNAS:AMD")
         with self.assertRaises(ValueError):
             parse_quote("AMD",{**payload,"mic_code":"XNYS"},now,watch_stock=True)
+
+    def test_options_budget(self):
+        from custom_components.market_insights.stock_watchlist import within_budget
+        rows=[{"symbol":s,"name":s} for s in ["AMD","INTC","GOOG"]]
+        self.assertFalse(within_budget({"stock_watchlist":rows}))
+        self.assertTrue(within_budget({"stock_watchlist":rows,"twelve_symbols":["AAPL"]}))

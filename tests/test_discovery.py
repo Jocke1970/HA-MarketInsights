@@ -29,3 +29,8 @@ class DiscoveryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(client.calls,1)
         self.assertTrue(c.snapshot([])["candidates"][0]["trending"])
         self.assertEqual(c.snapshot(["example"])["candidates"],[])
+
+        expired=c.snapshot([],datetime.now(timezone.utc)+timedelta(hours=8))
+        self.assertEqual(expired["status"],"stale")
+        self.assertEqual(expired["trending_status"],"stale")
+        self.assertFalse(expired["candidates"][0]["trending"])

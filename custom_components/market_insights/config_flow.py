@@ -61,8 +61,13 @@ class MarketConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 class MarketOptionsFlow(config_entries.OptionsFlow):
     async def async_step_init(self, user_input=None):
+        errors={}
         if user_input is not None:
-            return self.async_create_entry(title="", data={**self.config_entry.options, **user_input})
+            from .stock_watchlist import within_budget
+            options={**self.config_entry.options, **user_input}
+            if within_budget(options):
+                return self.async_create_entry(title="", data=options)
+            errors["base"]="stock_budget"
         return self.async_show_form(step_id="init", data_schema=vol.Schema({
             vol.Required("discovery_enabled",default=self.config_entry.options.get("discovery_enabled",True)): bool,
             vol.Required('index_source',default=self.config_entry.options.get('index_source','yahoo' if self.config_entry.options.get('index_enabled') else 'disabled')): vol.In({'disabled':'Disabled','easy_stock':'Easy Stock (HA entities)','yahoo':'Yahoo (experimental direct)'}),
@@ -71,4 +76,4 @@ class MarketOptionsFlow(config_entries.OptionsFlow):
             vol.Required(CONF_COINS, default=self.config_entry.options.get(CONF_COINS, list(COINS))): vol.All(cv.multi_select(COINS), vol.Length(min=1)),
             vol.Optional(CONF_TWELVE_KEY, description={"suggested_value": self.config_entry.options.get(CONF_TWELVE_KEY, "")}): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
             vol.Required(CONF_TWELVE_SYMBOLS, default=self.config_entry.options.get(CONF_TWELVE_SYMBOLS, list(TWELVE_SYMBOLS))): cv.multi_select({s:s for s in TWELVE_SYMBOLS})
-        }))
+        }),errors=errors)

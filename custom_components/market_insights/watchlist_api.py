@@ -53,6 +53,8 @@ class WatchlistView(HomeAssistantView):
         async with lock:
             try:
                 body=await request.json()
+                if not isinstance(body,dict):
+                    raise ValueError("Invalid watchlist request")
                 if body.get("type")=="stock":
                     return await self.update_stock(hass,entry,body)
                 coin=body["id"]

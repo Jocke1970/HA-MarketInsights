@@ -62,3 +62,5 @@ for(const values of [[3175.06,3362.48],[.0000123,.0000124],[10000,10000],[0,0]])
 
 assert.match(c.coinIcon(btc),/bitcoin\.png/);
 assert.equal(c.coinIcon(idx),"");
+
+const tiny=c.axisScale([1e-18,1.1e-18]);assert.ok(tiny.hi-tiny.lo<1e-17);assert.match(c.axisGrid(tiny),/e-18/);

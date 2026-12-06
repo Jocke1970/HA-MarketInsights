@@ -89,6 +89,13 @@ class DiscoveryCache:
                 except Exception:
                     self.trending_status="stale" if self.trending_at else "unavailable"
 
-    def snapshot(self,watched):
+    def snapshot(self,watched,now=None):
+        now=now or datetime.now(timezone.utc)
         watched=set(watched)
-        return {"source":"coingecko","status":self.status,"updated_at":self.updated_at,"trending_status":self.trending_status,"trending_at":self.trending_at,"universe_limit":100,"eligible_count":len(self.rows),"candidates":[{**r,"trending":r["id"] in self.trending and self.trending_status=="ok"} for r in self.rows if r["id"] not in watched],"interval_minutes":60,"method":"momentum_turnover_v1"}
+        status=self.status
+        trending_status=self.trending_status
+        if self.updated_at and now-datetime.fromisoformat(self.updated_at)>timedelta(hours=2):
+            status="stale"
+        if self.trending_at and now-datetime.fromisoformat(self.trending_at)>timedelta(hours=7):
+            trending_status="stale"
+        return {"source":"coingecko","status":status,"updated_at":self.updated_at,"trending_status":trending_status,"trending_at":self.trending_at,"universe_limit":100,"eligible_count":len(self.rows),"candidates":[{**r,"trending":r["id"] in self.trending and trending_status=="ok"} for r in self.rows if r["id"] not in watched and (status=="stale" or now-datetime.fromisoformat(r["observed_at"])<=timedelta(hours=2))],"interval_minutes":60,"method":"momentum_turnover_v1"}

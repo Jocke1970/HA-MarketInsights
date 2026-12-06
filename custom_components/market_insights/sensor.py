@@ -4,7 +4,7 @@ from homeassistant.components.sensor import SensorEntity, SensorDeviceClass, Sen
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .const import COINS, DOMAIN, CONF_TWELVE_KEY, CONF_TWELVE_SYMBOLS, TWELVE_SYMBOLS
 from .providers.twelve_parser import instrument_id
-from .stock_watchlist import normalize_stocks
+from .stock_watchlist import active_symbols
 
 async def async_setup_entry(hass, entry, async_add_entities):
     coordinator = entry.runtime_data
@@ -94,7 +94,7 @@ class CollectionSensor(CoordinatorEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self):
-        return {"active_coins":self.coordinator.all_coins,"active_stocks":list(normalize_stocks(self.coordinator.entry.options.get("stock_watchlist",[]))),"inserted_rows":self.coordinator.inserted,"received_quotes":len(self.coordinator.data or {}),"interval_minutes":self.coordinator.update_interval.total_seconds()/60}
+        return {"active_coins":self.coordinator.all_coins,"active_stocks":[s for s in active_symbols(self.coordinator.entry.options) if "/" not in s],"discovery_enabled":self.coordinator.entry.options.get("discovery_enabled",True),"inserted_rows":self.coordinator.inserted,"received_quotes":len(self.coordinator.data or {}),"interval_minutes":self.coordinator.update_interval.total_seconds()/60}
 
 class TwelveSensor(MarketPriceSensor):
     def __init__(self, coordinator, entry_id, symbol):
