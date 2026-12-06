@@ -12,7 +12,8 @@ c._hass={states:{[btc]:state(btc,100,{coin_id:"bitcoin",symbol:"BTC",unit_of_mea
 assert.equal(c.entities().includes(zkj),true);
 assert.equal(c.category(zkj),"Crypto");
 assert.equal(c.displayValue(btc),100);
-assert.equal(c.displayValue(stock),null);
+assert.equal(c.displayValue(stock),100);
+assert.equal(c.displayUnit(stock),"USD");
 c.historyCurrency="USD";
 assert.equal(c.displayValue(btc),10);
 assert.equal(c.displayValue(stock),100);

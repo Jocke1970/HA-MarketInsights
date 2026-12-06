@@ -21,3 +21,10 @@ Main and stable releases remain deliberately manual. HA runtime and live provide
 - 24-hour sparklines, collapsed detail charts, scrolling ticker with pause and reduced-motion support. Championship and technical-analysis panels collapsed by default.
 - Frontend regression tests and Championship watchlist isolation test; dynamic entity discovery and observation timestamp deduplication.
 - HA runtime verification pending: provider search, entity lifecycle, currency history, visual layout and manual backtest. No changes to Championship rules or retention.
+
+## 2026.12.0b12 — Hotfix
+
+- Preserve input focus during HA updates; resolve exact CoinGecko ID when adding watches and expose useful validation errors.
+- Skip unrelated HA state updates and preserve ticker animation time across necessary redraws; pause without rerender.
+- Full-width sparklines, rounded zero trends, native USD fallback for stocks when synchronized SEK conversion is unavailable.
+- HA browser and live ZKJ validation pending. No changes to competition rules.
