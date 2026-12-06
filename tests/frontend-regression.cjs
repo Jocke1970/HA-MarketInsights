@@ -52,3 +52,8 @@ assert.doesNotMatch(c.ticker(),/OMXS30/);
 c.tab="Indices";
 assert.equal(c.visibleEntities().length,1);
 assert.equal(c.visibleEntities()[0],idx);
+
+const daily=c.dailyIndexPoints([["2026-12-04",3359.21],["2026-12-03",3362.48],["2026-12-03",3362.48],["2026-02-31",1],["2026-12-02",null]],Date.parse("2026-12-01"),Date.parse("2026-12-06"));
+assert.equal(daily.length,2);
+assert.equal(daily[0].day,"2026-12-03");
+assert.equal(daily[1].v,3359.21);

@@ -12,3 +12,5 @@ Pending: account-level probe, exact symbol and exchange mapping, licensing/plan 
 
 ## b14 UI
 Index entities auto-discovered by instrument_id. Global bar and Indices workspace, points only, previous-close trend, provider-labelled session status. Header/ticker toggles per instrument in System, browser-local. Index chart uses actual HA Recorder snapshots marked active by source, not historical Yahoo bars; no extra provider calls. No authoritative calendar yet. Provider diagnostics distinguish HA state update from quote observation.
+
+For Easy Stock 30D and 1Y detail charts, use authenticated `/api/easy_stock/history?symbol=...` (cached daily data). No synthetic time-of-day on daily point tooltips. The 24H/7D charts and minigraphs rely on local snapshots; last-session intraday backfill remains pending.

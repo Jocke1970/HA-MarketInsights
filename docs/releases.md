@@ -36,3 +36,10 @@ Main and stable releases remain deliberately manual. HA runtime and live provide
 - Direct Yahoo backup: 30-minute polling and separate historical 15-minute bars; experimental, not required for Easy Stock.
 - Index sensors report points, native reference currency and source diagnostics. No Championship changes.
 - Ticker phase fallback on tab redraw. Index frontend, historical API adapter and authoritative trading calendars deferred. HA runtime verification pending.
+
+## 2026.12.0b14 — Global Market Bar
+
+- Discover index sensors, show index points and previous-close changes in global bar, Overview, Indices and ticker. Provider-reported session states, not authoritative calendar.
+- Browser-local per-index header/ticker preferences; provider names and polling intervals in section headers, detailed source diagnostics in System.
+- Local index charts use active Easy Stock source snapshots (HA state time, not trade time); 30D/1Y uses cached Easy Stock daily series via authenticated local API, dates labelled as exchange dates. No additional Yahoo requests. Direct Yahoo uses real observed timestamps. Intraday backfill and last-session minigraphs remain future work.
+- Championship rules and crypto/stock/FX collection unchanged. HA browser and weekday session transitions require runtime validation.

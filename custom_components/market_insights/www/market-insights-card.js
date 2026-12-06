@@ -1,5 +1,5 @@
-/* MarketInsights Premium — 2026.12.0b13 */
-const MI_VERSION = "2026.12.0b13";
+/* MarketInsights Premium — 2026.12.0b14 */
+const MI_VERSION = "2026.12.0b14";
 const MI_DEFAULTS = ["btc","eth","sol","xrp","ada","aapl","msft","nvda","tsla","usd_sek","eur_sek"].map(s=>"sensor.marketinsights_"+s+"_price");
 const MI_ESC = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const MI_NUM = (v, digits=2) => Number(v).toLocaleString("sv-SE",{maximumFractionDigits:digits});
@@ -59,7 +59,7 @@ class MarketInsightsCard extends HTMLElement {
   }
   historyPoints(id,rows){
     const points=new Map();
-    for(const s of rows){const t=Date.parse(s.attributes?.observed_at||s.attributes?.source_state_updated_at||s.last_updated||s.last_changed),v=this.currencyValue(id,s);if(this.category(id)==="Indices"&&s.attributes?.market_state!=="REGULAR"&&s.attributes?.price_is_live!==true&&s.attributes?.session_status!=="open")continue;if(Number.isFinite(t)&&v!==null&&!points.has(t))points.set(t,{t,v});}
+    for(const s of rows){const t=Date.parse(s.attributes?.observed_at||s.attributes?.source_state_updated_at||s.last_updated||s.last_changed),v=this.currencyValue(id,s);if(this.category(id)==="Indices"&&!s.attributes?.observed_at&&s.attributes?.market_state!=="REGULAR"&&s.attributes?.price_is_live!==true)continue;if(Number.isFinite(t)&&v!==null&&!points.has(t))points.set(t,{t,v});}
     return [...points.values()].sort((a,b)=>a.t-b.t);
   }
   setCurrency(value){
@@ -98,8 +98,9 @@ class MarketInsightsCard extends HTMLElement {
   }
   async loadHistory(force=false){
     if(this.external&&this.coinId(this.selected)){if(force)this.externalHistory();return;}
-    this.historySource="HA Recorder";
+    this.historySource=this.category(this.selected)==="Indices"?"HA Recorder · source snapshots":"HA Recorder";
     if(!this.selected||!this._hass)return;
+    if(this.category(this.selected)==="Indices"&&this._hass.states[this.selected]?.attributes?.source==="easy_stock"&&this.period>=720)return this.easyStockHistory(force);
     const id=this.selected, unit=this.displayUnit(id), hours=this.period, stamp=this._hass.states[id]?.attributes.received_at||this._hass.states[id]?.last_updated;
     const key=[id,hours,stamp,this.displayUnit(id)].join("|");if(!force&&key===this.historyKey)return;
     this.historyKey=key;const request=++this.request;this.loading=true;this.error="";this.render();
@@ -110,6 +111,23 @@ class MarketInsightsCard extends HTMLElement {
       if(request!==this.request||unit!==this.displayUnit(id))return;
       this.history=this.historyPoints(id,result?.[0]||[]);
     }catch(e){if(request!==this.request)return;this.history=[];this.error="Historik kunde inte hämtas från HA Recorder.";}
+    finally{if(request===this.request){this.loading=false;this.render();}}
+  }
+  dailyIndexPoints(rows,start,end){
+    const points=new Map();
+    for(const row of Array.isArray(rows)?rows:[]){if(!Array.isArray(row)||typeof row[0]!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(row[0])||typeof row[1]!=="number"||!Number.isFinite(row[1])||row[1]<=0)continue;const t=Date.parse(row[0]+"T00:00:00Z");if(!Number.isFinite(t)||new Date(t).toISOString().slice(0,10)!==row[0]||t<start||t>end)continue;points.set(t,{t,v:row[1],day:row[0]});}
+    return [...points.values()].sort((a,b)=>a.t-b.t);
+  }
+  async easyStockHistory(force=false){
+    const id=this.selected,a=this._hass.states[id]?.attributes||{},symbol=a.symbol,hours=this.period;
+    const key=[id,hours,a.received_at,"easy_stock_daily"].join("|");if(!force&&this.historyKey===key)return;
+    this.historyKey=key;const request=++this.request;this.loading=true;this.error="";this.history=[];this.historySource="Easy Stock · daily series (exchange date)";this.render();
+    try{
+      const data=await this._hass.callApi("GET","easy_stock/history?symbol="+encodeURIComponent(symbol));
+      if(request!==this.request)return;
+      if(data.symbol!==symbol)throw Error("Unexpected symbol");
+      const end=Date.now();this.history=this.dailyIndexPoints(data.history,end-hours*3600000,end);
+    }catch(e){if(request!==this.request)return;this.error="Easy Stock-dagshistorik saknas. Prova 24H / 7D via Recorder.";this.historyKey="";}
     finally{if(request===this.request){this.loading=false;this.render();}}
   }
   choose(id){if(id===this.selected&&this.detailOpen){this.detailOpen=false;this.chartPanel=null;this.request++;this.render();return;}this.detailOpen=true;this.selected=id;if(!this.coinId(id))this.external=false;this.history=[];this.historyKey="";this.loadHistory(true);this.render();}
@@ -144,7 +162,7 @@ class MarketInsightsCard extends HTMLElement {
     const lo=Math.min(...p.map(x=>x.v)),hi=Math.max(...p.map(x=>x.v)),span=hi-lo,t0=p[0].t,dt=p.at(-1).t-t0||1;
     const points=p.map(x=>(2+96*(x.t-t0)/dt)+","+(span?28-24*(x.v-lo)/span:16)).join(" ");
     const color=p.at(-1).v>p[0].v?"#48dcb6":p.at(-1).v<p[0].v?"#fa778a":"#91a5bd";
-    return '<svg class="sparkline" viewBox="0 0 100 32" preserveAspectRatio="none" role="img" aria-label="Observerad kurshistorik, upp till 24 timmar"><polyline points="'+points+'" fill="none" stroke="'+color+'" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>';
+    return '<svg class="sparkline" viewBox="0 0 100 32" preserveAspectRatio="none" role="img" aria-label="Lokal kurshistorik, upp till 24 timmar"><polyline points="'+points+'" fill="none" stroke="'+color+'" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>';
   }
   ticker(){
     const items=this.entities().filter(id=>this.category(id)!=="Indices"||this.indexPref(id,"ticker")).map(id=>{const v=this.displayValue(id),raw=this.trendValue(id),t=Number.isFinite(raw)?Math.round(raw*100)/100:raw;return '<span class="tickeritem"><strong>'+MI_ESC(this.label(id))+'</strong> '+(v===null?"—":MI_ESC(this.priceText(id,v)+" "+this.displayUnit(id)))+' <span class="'+(t>0?"up":t<0?"down":"muted")+'">'+(Number.isFinite(t)?(t>0?"+":"")+MI_NUM(t)+" %":"—")+'</span></span>';}).join("");
@@ -167,7 +185,7 @@ class MarketInsightsCard extends HTMLElement {
     const xy=a.map(p=>[12+596*(p.t-t0)/dt,155-138*(p.v-lo)/span]);
     const line=xy.map(p=>p.join(",")).join(" "),area="12,165 "+line+" "+xy.at(-1)[0]+",165";
     const color=a.at(-1).v>=a[0].v?"#48dcb6":"#fa778a";
-    return '<div class="chartwrap"><svg class="chart" viewBox="0 0 620 180" role="img" aria-label="Historisk kursgraf"><defs><linearGradient id="miGrad" x1="0" x2="0" y1="0" y2="1"><stop stop-color="'+color+'" stop-opacity=".28"/><stop offset="1" stop-color="'+color+'" stop-opacity="0"/></linearGradient></defs>'+[25,60,95,130,165].map(y=>'<line x1="12" x2="608" y1="'+y+'" y2="'+y+'" stroke="#ffffff" opacity=".07" stroke-dasharray="4 5"/>').join("")+'<polygon points="'+area+'" fill="url(#miGrad)"/><polyline points="'+line+'" fill="none" stroke="'+color+'" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><g data-crosshair visibility="hidden" pointer-events="none"><line data-cross-line y1="12" y2="165" stroke="#91a5bd" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/><circle data-cross-point r="3.5" fill="#e9f1fc" stroke="'+color+'" stroke-width="1.5"/></g></svg><div class="charttip" hidden></div></div><div class="axis"><span>'+MI_ESC(new Date(t0).toLocaleString("sv-SE",{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"}))+'</span><span>'+this.priceText(this.selected,lo)+' – '+this.priceText(this.selected,hi)+' '+MI_ESC(this.historyUnit())+'</span><span>'+MI_ESC(new Date(a.at(-1).t).toLocaleString("sv-SE",{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"}))+'</span></div>';
+    return '<div class="chartwrap"><svg class="chart" viewBox="0 0 620 180" role="img" aria-label="Historisk kursgraf"><defs><linearGradient id="miGrad" x1="0" x2="0" y1="0" y2="1"><stop stop-color="'+color+'" stop-opacity=".28"/><stop offset="1" stop-color="'+color+'" stop-opacity="0"/></linearGradient></defs>'+[25,60,95,130,165].map(y=>'<line x1="12" x2="608" y1="'+y+'" y2="'+y+'" stroke="#ffffff" opacity=".07" stroke-dasharray="4 5"/>').join("")+'<polygon points="'+area+'" fill="url(#miGrad)"/><polyline points="'+line+'" fill="none" stroke="'+color+'" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><g data-crosshair visibility="hidden" pointer-events="none"><line data-cross-line y1="12" y2="165" stroke="#91a5bd" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/><circle data-cross-point r="3.5" fill="#e9f1fc" stroke="'+color+'" stroke-width="1.5"/></g></svg><div class="charttip" hidden></div></div><div class="axis"><span>'+MI_ESC(a[0].day||new Date(t0).toLocaleString("sv-SE",{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"}))+'</span><span>'+this.priceText(this.selected,lo)+' – '+this.priceText(this.selected,hi)+' '+MI_ESC(this.historyUnit())+'</span><span>'+MI_ESC(a.at(-1).day||new Date(a.at(-1).t).toLocaleString("sv-SE",{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"}))+'</span></div>';
   }
   bindChartHover(){
     const svg=this.shadowRoot.querySelector(".chart"),tip=this.shadowRoot.querySelector(".charttip");
@@ -188,7 +206,7 @@ class MarketInsightsCard extends HTMLElement {
       const x=12+596*(p.t-first)/dt,y=155-138*(p.v-lo)/span;
       line.setAttribute("x1",x);line.setAttribute("x2",x);dot.setAttribute("cx",x);dot.setAttribute("cy",y);
       group.setAttribute("visibility","visible");
-      tip.textContent=this.localTime(new Date(p.t).toISOString())+" · "+this.priceText(this.selected,p.v)+" "+this.historyUnit();
+      tip.textContent=(p.day?p.day+" · handelsdatum":this.localTime(new Date(p.t).toISOString()))+" · "+this.priceText(this.selected,p.v)+" "+this.historyUnit();
       tip.hidden=false;
       const rect=svg.parentElement.getBoundingClientRect(),screen=new DOMPoint(x,y).matrixTransform(matrix);
       const left=Math.max(0,Math.min(rect.width-tip.offsetWidth,screen.x-rect.left+10));
