@@ -111,6 +111,8 @@ class TwelveSensor(MarketPriceSensor):
         symbol = self.key.removeprefix("equity:XNAS:") if self.key.startswith("equity:") else self.key.removeprefix("fx:").replace(":", "/")
         attrs["provider_status"] = self.coordinator.client.diagnostics.get(symbol, "waiting")
         attrs["market_open"] = self.coordinator.client.market_open.get(symbol)
+        if self.key.startswith("equity:"):
+            attrs["technical_analysis"] = self.coordinator.analysis.get(self.key)
         fx = (self.coordinator.data or {}).get("fx:USD:SEK")
         q = self.quote
         if q and self.available and q.currency == "USD" and fx and abs(q.observed_at-fx.observed_at) <= timedelta(minutes=60):

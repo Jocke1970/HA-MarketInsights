@@ -34,6 +34,6 @@ class PreseasonTests(unittest.TestCase):
             baseline=calculate(store,["bitcoin"],now)
             watched=calculate(store,["bitcoin"],now,["polyhedra-network"])
             self.assertTrue(watched["analysis"]["crypto:polyhedra-network"]["watch_only"])
-            self.assertEqual(watched["analysis"]["crypto:polyhedra-network"]["signals"],[])
+            self.assertEqual([s["strategy"] for s in watched["analysis"]["crypto:polyhedra-network"]["signals"]],["combined","rsi","macd","momentum","trend"])
             for key in ("input_digest","quote_count","tables","strategies","standings"):
                 self.assertEqual(baseline[key],watched[key])

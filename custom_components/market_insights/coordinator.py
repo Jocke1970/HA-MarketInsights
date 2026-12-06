@@ -65,6 +65,7 @@ class TwelveCoordinator(DataUpdateCoordinator):
         self.client = TwelveClient(async_get_clientsession(hass), entry.options[CONF_TWELVE_KEY])
         self.symbols = [s for s in entry.options.get(CONF_TWELVE_SYMBOLS, list(TWELVE_SYMBOLS)) if s in TWELVE_SYMBOLS]
         self.store = store
+        self.analysis = {}
         super().__init__(hass, _LOGGER, name="market_insights_twelve", config_entry=entry,
                          update_interval=timedelta(minutes=30))
 
@@ -72,6 +73,21 @@ class TwelveCoordinator(DataUpdateCoordinator):
         try:
             quotes = await self.client.fetch(self.symbols)
             await self.hass.async_add_executor_job(self.store.append, quotes)
+            from .analysis.equity import assess_equity
+            now = datetime.now(timezone.utc)
+            def analyze_stocks():
+                results = {}
+                for q in quotes:
+                    if q.instrument_id.startswith("equity:"):
+                        symbol=q.instrument_id.rsplit(":",1)[1]
+                        history=self.store.history_as_of(q.instrument_id,q.currency,q.source,now-timedelta(days=60),now)
+                        results[q.instrument_id]=assess_equity(history,now,self.client.market_open.get(symbol))
+                return results
+            try:
+                self.analysis = await self.hass.async_add_executor_job(analyze_stocks)
+            except Exception:
+                self.analysis = {}
+                _LOGGER.exception("Equity analysis failed; quote collection remains available")
             return {q.instrument_id:q for q in quotes}
         except (ProviderError, OSError, ValueError, RuntimeError, sqlite3.Error) as exc:
             raise UpdateFailed(str(exc)) from None
