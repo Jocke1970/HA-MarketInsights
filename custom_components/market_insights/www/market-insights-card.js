@@ -319,7 +319,8 @@ class MarketInsightsCard extends HTMLElement {
     const selection=editKey?[editing.selectionStart,editing.selectionEnd]:null;
     const oldTrack=this.shadowRoot.querySelector(".tickertrack");
     const oldAnimation=oldTrack?.getAnimations?.()[0];
-    const tickerTime=oldAnimation?.currentTime;
+    const tickerTime=oldAnimation?.currentTime??this.tickerTime??0;
+    this.tickerTime=tickerTime;
     this.shadowRoot.innerHTML=`<style>
       :host{display:block;color:#e9f1fc;font-family:var(--primary-font-family,system-ui,sans-serif);--mi-accent:#48dcb6}
       ha-card{background:radial-gradient(ellipse at 92% 0%,#153d43 0%,transparent 42%),linear-gradient(145deg,#111b2b,#080f19 75%);border:1px solid #293a4c;border-radius:22px;overflow:hidden;padding:18px;box-shadow:0 12px 30px #0003;color:inherit}
@@ -358,6 +359,7 @@ class MarketInsightsCard extends HTMLElement {
     const newTrack=this.shadowRoot.querySelector(".tickertrack");
     const newAnimation=newTrack?.getAnimations?.()[0];
     if(newAnimation&&typeof tickerTime==="number")newAnimation.currentTime=tickerTime;
+    else if(newTrack&&typeof tickerTime==="number")newTrack.style.animationDelay="-"+(tickerTime%75000)+"ms";
     const pauseTicker=this.shadowRoot.querySelector("[data-ticker-pause]");if(pauseTicker)pauseTicker.onclick=()=>{this.tickerPaused=!this.tickerPaused;newTrack?.classList.toggle("paused",this.tickerPaused);pauseTicker.textContent=this.tickerPaused?"▶":"Ⅱ";pauseTicker.setAttribute("aria-label",this.tickerPaused?"Starta ticker":"Pausa ticker");};
     this.shadowRoot.querySelectorAll("[data-overview-coin]").forEach(b=>b.onchange=()=>this.toggleOverview(b.dataset.overviewCoin));
     if(editKey){const replacement=this.shadowRoot.querySelector(editKey);if(replacement&&!replacement.disabled){replacement.focus({preventScroll:true});if(selection[0]!=null&&selection[1]!=null)replacement.setSelectionRange(selection[0],selection[1]);}}

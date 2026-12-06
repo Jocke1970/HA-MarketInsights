@@ -1,0 +1,11 @@
+# b13 Global Market Bar — provider capability gate
+
+Candidate indices: OMXS30, DAX, FTSE 100, S&P 500, Nasdaq 100, Dow Jones, Nikkei 225, Hang Seng, VIX. No assumption of free-plan entitlement or exact provider symbol. Verify exact index identity, exchange, currency, quote timestamp, previous close and market status before enabling. Never substitute ETFs or CFDs silently.
+
+Twelve Data Basic: 800 credits/day, 8/min subject to account limits. Current six symbols at 30 min consume up to 288 credits/day assuming one credit per symbol. Index collection must be separately opt-in, staggered from existing collection, and bounded; nine indices at hourly cadence would add at most 216 one-credit requests/day, but actual endpoint weights and minute quota must be verified. Do not enable unsupported instruments automatically.
+
+UI target: header index chips with index points and previous-session percentage change, separate Indices tab, optional ticker entries. Market status from provider explicitly labelled until exchange calendars including holidays and early closes are verified; unknown is not closed. VIX follows its own session. No effect on Championship or trading universe.
+
+Provider references: https://twelvedata.com/indices ; https://twelvedata.com/pricing ; https://support.twelvedata.com/en/articles/5620513-how-to-find-all-available-symbols-at-twelve-data
+
+Pending: account-level probe, exact symbol and exchange mapping, licensing/plan display rights, implementation and runtime tests.
