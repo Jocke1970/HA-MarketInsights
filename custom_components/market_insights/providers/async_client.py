@@ -113,3 +113,20 @@ class AsyncCoinGeckoClient:
         if not isinstance(row,dict) or row.get("id")!=coin:
             raise ProviderError("Unexpected CoinGecko metadata")
         return normalize([{"id":coin,"symbol":row.get("symbol"),"name":row.get("name")}],[])[coin]
+
+    async def coin_icon(self, coin):
+        from ..watchlist import valid_id
+        if not valid_id(coin):
+            return None
+        async with self.session.get(
+            f"https://api.coingecko.com/api/v3/coins/{coin}",
+            params={"localization":"false","tickers":"false","market_data":"false","community_data":"false","developer_data":"false","sparkline":"false"},
+            headers={"x-cg-demo-api-key":self.key,"Accept":"application/json"},
+            timeout=aiohttp.ClientTimeout(total=10),allow_redirects=False,
+        ) as response:
+            if response.status!=200:
+                return None
+            row=await response.json()
+        if not isinstance(row,dict) or row.get("id")!=coin or not isinstance(row.get("image"),dict):
+            return None
+        return row["image"].get("small")

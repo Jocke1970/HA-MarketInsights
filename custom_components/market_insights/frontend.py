@@ -8,8 +8,13 @@ async def async_register_frontend(hass):
     marker = "market_insights_frontend_registered"
     if hass.data.get(marker):
         return
+    from .const import DOMAIN
+    directory = Path(hass.config.path(DOMAIN)) / 'icons'
+    await hass.async_add_executor_job(lambda: directory.mkdir(parents=True,exist_ok=True))
     await hass.http.async_register_static_paths([
-        StaticPathConfig(CARD_URL, str(Path(__file__).parent / "www" / "market-insights-card.js"), False)
+        StaticPathConfig(CARD_URL, str(Path(__file__).parent / "www" / "market-insights-card.js"), False),
+        StaticPathConfig("/market_insights/icons", str(directory), False),
+        StaticPathConfig("/market_insights/brand.svg", str(Path(__file__).parent / "brand" / "icon.svg"), True)
     ])
     from .history_api import MarketHistoryView
     hass.http.register_view(MarketHistoryView())

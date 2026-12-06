@@ -21,6 +21,10 @@ class MarketCoordinator(DataUpdateCoordinator):
         from .history_cache import HistoryCache
         self.history_cache = HistoryCache(self.client)
         self.store = None
+        from .icon_cache import IconCache
+        self.icons = IconCache(hass.config.path(DOMAIN),self.client)
+        self.icon_task = None
+        self.entry = entry
         self.coins = entry.options.get(CONF_COINS, list(COINS))
         from .watchlist import normalize
         self.watchlist = normalize(entry.options.get("watchlist", []), self.coins)
@@ -48,6 +52,8 @@ class MarketCoordinator(DataUpdateCoordinator):
             except Exception:
                 _LOGGER.exception("Preseason replay failed; quote collection remains available")
                 self.preseason = {"status":"error"}
+            if self.icon_task is None or self.icon_task.done():
+                self.icon_task = self.entry.async_create_background_task(self.hass,self.icons.ensure(self.hass,self.all_coins),"market_insights_icon_cache")
             return {q.instrument_id: q for q in primary}
         except AuthenticationError as exc:
             raise ConfigEntryAuthFailed(str(exc)) from None
