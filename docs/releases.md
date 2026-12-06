@@ -12,3 +12,12 @@ Main and stable releases remain deliberately manual. HA runtime and live provide
 - Forex prices displayed with four to five decimals across tiles, chart and watchlist.
 - Selected instrument polling interval from its coordinator; crypto collection statistics only shown for crypto.
 - No changes to trading rules, polling cadence or historical data retention.
+
+## 2026.12.0b11 — Market terminal and strategy laboratory
+
+- Manual recorded-data backtesting, configurable policy, strategy comparison, equity curves and saved reports. Maximum seven days per run, one concurrent run, latest 50 reports listed.
+- Dynamic CoinGecko crypto watchlist, up to 20 extra instruments, admin-only changes, separate from Championship. Search and add by provider ID, including ZKJ if available.
+- Browser-local Overview visibility and SEK/USD preference; historical charts and trends use recorded values in the selected currency. Missing conversion data stays unavailable. FX pairs retain native currency; analysis and simulations remain SEK-based.
+- 24-hour sparklines, collapsed detail charts, scrolling ticker with pause and reduced-motion support. Championship and technical-analysis panels collapsed by default.
+- Frontend regression tests and Championship watchlist isolation test; dynamic entity discovery and observation timestamp deduplication.
+- HA runtime verification pending: provider search, entity lifecycle, currency history, visual layout and manual backtest. No changes to Championship rules or retention.
