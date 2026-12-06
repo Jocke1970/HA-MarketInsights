@@ -13,4 +13,6 @@ async def async_register_frontend(hass):
     ])
     from .history_api import MarketHistoryView
     hass.http.register_view(MarketHistoryView())
+    from .backtest_api import BacktestView
+    hass.http.register_view(BacktestView())
     hass.data[marker] = True
