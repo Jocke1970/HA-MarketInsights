@@ -4,7 +4,6 @@ import logging
 import time
 from pathlib import Path
 from urllib.parse import urlsplit
-import aiohttp
 from .watchlist import valid_id
 
 _LOGGER=logging.getLogger(__name__)
@@ -46,6 +45,7 @@ class IconCache:
         return True
 
     async def ensure(self,hass,coins):
+        import aiohttp
         if self.lock.locked():
             return
         async with self.lock:
