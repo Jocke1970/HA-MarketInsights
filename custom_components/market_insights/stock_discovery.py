@@ -25,8 +25,9 @@ def parse_candidate(symbol,payload,now):
     return {"id":symbol,"symbol":symbol,"name":str(payload.get("name") or symbol)[:120],"mic_code":payload["mic_code"],"price_usd":price,"change_session":change,"score":score,"observed_at":stamp.isoformat(),"fundamentals_status":"not_available","technical_status":"close_momentum_only"}
 
 class StockDiscovery:
-    def __init__(self,client):
+    def __init__(self,client,daily_adapter=None):
         self.client=client
+        self.daily_adapter=daily_adapter
         self.lock=asyncio.Lock()
         self.day=None
         self.rows=[]
@@ -56,7 +57,16 @@ class StockDiscovery:
             self.attempted+=1
             try:
                 payload=await self.client.discovery_quote(symbol)
-                self.scan_rows.append(parse_candidate(symbol,payload,now))
+                row=parse_candidate(symbol,payload,now)
+                if self.daily_adapter is not None:
+                    from .analysis.hybrid import daily_supplement
+                    try:
+                        daily=daily_supplement(symbol,self.daily_adapter,now)
+                    except Exception:
+                        daily={"status":"source_unavailable","trend":"unavailable"}
+                    row["daily_analysis"]=daily
+                    row["technical_status"]="daily_supplement" if daily.get("status")=="ready" else "close_momentum_only"
+                self.scan_rows.append(row)
             except Exception as exc:
                 self.errors[symbol]="unavailable"
                 if getattr(exc,"stop_scan",False):

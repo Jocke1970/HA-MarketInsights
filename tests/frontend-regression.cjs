@@ -82,3 +82,5 @@ const eurusd="sensor.marketinsights_eur_usd_price";c._hass.states[eurusd]=state(
 c._hass.states[stock].attributes.equity_mode="hybrid";c._hass.states[stock].attributes.daily_analysis={status:"ready",trend:"bullish",observations:220,required_observations:50,indicators:{ema200:95}};
 assert.match(c.dailyTechnical(stock),/DAILY ANALYSIS/);assert.match(c.technical(stock),/bullish/);assert.equal(c.analysisFor(stock),undefined);assert.doesNotMatch(c.signalBadge(stock),/BUY/);
 c._hass.states[stock].attributes.equity_mode="twelve_data";assert.equal(c.dailyTechnical(stock),"");
+
+c.discoveryType="stock";c.discovery={status:"ok",candidates:[{id:"AMD",symbol:"AMD",name:"AMD",mic_code:"XNGS",price_usd:100,change_session:2,score:70,daily_analysis:{status:"ready",trend:"bullish",last_date:"2026-12-04",indicators:{rsi14:55,return_20_sessions_pct:3}}},{id:"INTC",symbol:"INTC",name:"Intel",mic_code:"XNGS",price_usd:30,change_session:0,score:50}]};assert.match(c.stockDiscoveryWorkspace(),/bullish/);assert.match(c.stockDiscoveryWorkspace(),/not configured/);assert.match(c.stockDiscoveryWorkspace(),/Session score/);

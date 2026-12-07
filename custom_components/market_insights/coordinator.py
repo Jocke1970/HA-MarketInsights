@@ -31,7 +31,11 @@ class MarketCoordinator(DataUpdateCoordinator):
         self.stock_discovery_task=None
         if entry.options.get("stock_discovery_enabled",False) and entry.options.get(CONF_TWELVE_KEY,"").strip():
             from .stock_discovery import StockDiscovery
-            self.stock_discovery=StockDiscovery(TwelveClient(async_get_clientsession(hass),entry.options[CONF_TWELVE_KEY]))
+            adapter=None
+            if entry.options.get("equity_mode","twelve_data")=="hybrid":
+                from .easy_stock_equity_adapter import EasyStockEquityAdapter
+                adapter=EasyStockEquityAdapter(hass)
+            self.stock_discovery=StockDiscovery(TwelveClient(async_get_clientsession(hass),entry.options[CONF_TWELVE_KEY]),adapter)
         self.entry = entry
         self.coins = entry.options.get(CONF_COINS, list(COINS))
         from .watchlist import normalize

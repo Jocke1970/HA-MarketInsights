@@ -31,3 +31,24 @@ class StockDiscoveryTests(unittest.IsolatedAsyncioTestCase):
         c=StockDiscovery(None)
         await c.refresh([],NOW.replace(hour=12))
         self.assertEqual(c.attempted,0)
+
+    async def test_daily_supplement_preserves_ranking(self):
+        class Client:
+            async def discovery_quote(self,symbol):
+                return payload(symbol)
+        class Adapter:
+            def snapshot(self,symbol,now):
+                if symbol!="AMD":
+                    raise ValueError("Missing source")
+                return {"quote":{"source_entity":"sensor.amd"},"history":{"symbol":symbol,"source":"easy_stock","currency":"USD","timeframe":"1d","points":[{"date":"2026-12-04","close":100}]}}
+        baseline=StockDiscovery(Client())
+        hybrid=StockDiscovery(Client(),Adapter())
+        for _ in range(8):
+            await baseline.refresh([],NOW)
+            await hybrid.refresh([],NOW)
+        a=baseline.snapshot([],NOW)["candidates"]
+        b=hybrid.snapshot([],NOW)["candidates"]
+        self.assertEqual([(r["id"],r["score"]) for r in a],[(r["id"],r["score"]) for r in b])
+        self.assertEqual(next(r for r in b if r["id"]=="AMD")["daily_analysis"]["status"],"warming_up")
+        self.assertEqual(next(r for r in b if r["id"]=="INTC")["daily_analysis"]["status"],"source_unavailable")
+        self.assertEqual(hybrid.attempted,8)
