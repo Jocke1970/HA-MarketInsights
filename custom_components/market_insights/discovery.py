@@ -15,6 +15,18 @@ def number(v):
         return None
     return float(v)
 
+SCORE_METHOD="momentum_turnover_v2"
+
+def discovery_score(day,week,turnover):
+    """Bounded directional screening, not risk-adjusted return or a forecast."""
+    clamp=lambda v:max(-1.0,min(1.0,v))
+    daily=clamp(day/10)
+    weekly=clamp(week/25)
+    # Both horizons must confirm positive movement for a volume bonus.
+    confirmation=max(0.0,min(daily,weekly))
+    bonus=10*max(0.0,min(1.0,turnover/.15))*confirmation
+    return round(50+25*daily+15*weekly+bonus,1)
+
 def screen(payload,now):
     if not isinstance(payload,list):
         raise ValueError("Invalid market response")
@@ -39,9 +51,7 @@ def screen(payload,now):
         except (ValueError,TypeError,KeyError,AttributeError):
             continue
         turnover=volume/cap
-        clamp=lambda v:max(-1,min(1,v))
-        # Fixed, transparent ranking; bounded momentum and turnover proxies.
-        score=round(50+20*clamp(day/10)+20*clamp(week/25)+10*min(1,turnover/.15),1)
+        score=discovery_score(day,week,turnover)
         result[coin]={"id":coin,"name":name,"symbol":symbol.upper(),"rank":int(rank),"price_usd":price,"market_cap_usd":cap,"volume_usd":volume,"change_1h":hour,"change_24h":day,"change_7d":week,"turnover":turnover,"score":score,"observed_at":observed.isoformat()}
     return sorted(result.values(),key=lambda x:(-x["score"],x["rank"],x["id"]))
 
@@ -98,4 +108,4 @@ class DiscoveryCache:
             status="stale"
         if self.trending_at and now-datetime.fromisoformat(self.trending_at)>timedelta(hours=7):
             trending_status="stale"
-        return {"source":"coingecko","status":status,"updated_at":self.updated_at,"trending_status":trending_status,"trending_at":self.trending_at,"universe_limit":100,"eligible_count":len(self.rows),"candidates":[{**r,"trending":r["id"] in self.trending and trending_status=="ok"} for r in self.rows if r["id"] not in watched and (status=="stale" or now-datetime.fromisoformat(r["observed_at"])<=timedelta(hours=2))],"interval_minutes":60,"method":"momentum_turnover_v1"}
+        return {"source":"coingecko","status":status,"updated_at":self.updated_at,"trending_status":trending_status,"trending_at":self.trending_at,"universe_limit":100,"eligible_count":len(self.rows),"candidates":[{**r,"trending":r["id"] in self.trending and trending_status=="ok"} for r in self.rows if r["id"] not in watched and (status=="stale" or now-datetime.fromisoformat(r["observed_at"])<=timedelta(hours=2))],"interval_minutes":60,"method":SCORE_METHOD}
