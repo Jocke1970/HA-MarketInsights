@@ -67,3 +67,13 @@ const tiny=c.axisScale([1e-18,1.1e-18]);assert.ok(tiny.hi-tiny.lo<1e-17);assert.
 
 c.sparkPoints[idx]=[{t:0,v:100},{t:900000,v:101}];assert.match(c.sparkline(idx),/#fa778a/);
 c.sparkPoints[stock]=[{t:0,v:100},{t:1800000,v:101},{t:200000000,v:102},{t:201800000,v:103}];assert.equal((c.sparkline(stock).match(/<polyline/g)||[]).length,2);
+
+// Forex is a compact independent header, not a market tile or tab.
+c.tab="Overview";c.trends[fx]=-.44;c.trendSpans[fx]=86400000;
+assert.match(c.fxBar(),/USD\/SEK/);assert.match(c.fxBar(),/↘/);assert.doesNotMatch(c.navigation(),/data-tab="Forex"/);assert.doesNotMatch(c.ticker(),/USD\/SEK/);assert.equal(c.visibleEntities().includes(fx),false);
+c.selected=fx;c.detailOpen=true;assert.equal(c.selectionAllowed(fx),true);
+c.detailOpen=false;assert.equal(c.selectionAllowed(fx),false);
+c.fxPrefs[c.fxKey(fx)]=false;assert.equal(c.fxBar(),"");c.fxPrefs={};
+c.config.forex_pairs=["EUR/SEK"];assert.equal(c.fxBar(),"");delete c.config.forex_pairs;
+c.config.forex_header=false;assert.equal(c.fxBar(),"");delete c.config.forex_header;
+const eurusd="sensor.marketinsights_eur_usd_price";c._hass.states[eurusd]=state(eurusd,1.08,{instrument_id:"fx:EUR:USD",symbol:"EUR/USD",unit_of_measurement:"USD"});c.config.entities.push(eurusd);assert.equal(c.category(eurusd),"Forex");assert.match(c.fxBar(),/EUR\/USD/);
