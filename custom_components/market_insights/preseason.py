@@ -8,6 +8,7 @@ from .portfolio import iso
 from .analysis.signals import evaluate
 from .analysis.series import build_series
 from .analysis.engine import analyze
+from .analysis.quality import window_quality
 
 def plain(obj):
     if isinstance(obj,Decimal):
@@ -27,7 +28,7 @@ def calculate(store,coins,now,watch_coins=()):
         signals=evaluate(history,instrument,"SEK",source,now)
         series=build_series(history,now)
         first=signals[0]
-        analysis[instrument]={"status":__import__('json').loads(first.evidence_json)['assessment']['status'],"market_score":first.market_score,"risk_score":first.risk_score,"observations":first.observations,"required_observations":96,"indicators":plain(asdict(analyze(series))),"currency":"SEK","timeframe":"15m","signal_at":first.bucket_end,"signals":[{"strategy":s.strategy,"action":str(s.action),"reason":s.reason} for s in signals if (instrument,source) in universe or s.strategy in ("combined","rsi","macd","momentum","trend")],"watch_only":(instrument,source) not in universe}
+        analysis[instrument]={"status":__import__('json').loads(first.evidence_json)['assessment']['status'],"market_score":first.market_score,"risk_score":first.risk_score,"observations":first.observations,"required_observations":96,"indicators":plain(asdict(analyze(series))),"quality":window_quality(history,now),"currency":"SEK","timeframe":"15m","signal_at":first.bucket_end,"signals":[{"strategy":s.strategy,"action":str(s.action),"reason":s.reason} for s in signals if (instrument,source) in universe or s.strategy in ("combined","rsi","macd","momentum","trend")],"watch_only":(instrument,source) not in universe}
     phase=status(season,now)
     cutoff=min(now,season.end).astimezone(timezone.utc)
     cutoff=cutoff.replace(minute=cutoff.minute//15*15,second=0,microsecond=0)
