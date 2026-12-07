@@ -11,6 +11,7 @@ from .providers.async_client import AsyncCoinGeckoClient, AuthenticationError
 from .providers.client import ProviderError
 from .storage import QuoteStore
 from .providers.twelve import TwelveClient
+from .providers.budget import shared_budget
 from datetime import datetime, timezone
 
 _LOGGER = logging.getLogger(__name__)
@@ -35,7 +36,7 @@ class MarketCoordinator(DataUpdateCoordinator):
             if entry.options.get("equity_mode","twelve_data")=="hybrid":
                 from .easy_stock_equity_adapter import EasyStockEquityAdapter
                 adapter=EasyStockEquityAdapter(hass)
-            self.stock_discovery=StockDiscovery(TwelveClient(async_get_clientsession(hass),entry.options[CONF_TWELVE_KEY]),adapter)
+            self.stock_discovery=StockDiscovery(TwelveClient(async_get_clientsession(hass),entry.options[CONF_TWELVE_KEY],shared_budget(hass)),adapter)
         self.entry = entry
         self.coins = entry.options.get(CONF_COINS, list(COINS))
         from .watchlist import normalize
@@ -50,6 +51,10 @@ class MarketCoordinator(DataUpdateCoordinator):
 
     async def async_initialize(self):
         self.store = await self.hass.async_add_executor_job(QuoteStore, self.hass.config.path(DOMAIN))
+        if self.stock_discovery:
+            from homeassistant.helpers.storage import Store
+            self.stock_discovery.persistence=Store(self.hass,1,"market_insights.stock_discovery")
+            await self.stock_discovery.restore()
 
     async def _async_update_data(self):
         try:
@@ -79,7 +84,7 @@ class MarketCoordinator(DataUpdateCoordinator):
 
 class TwelveCoordinator(DataUpdateCoordinator):
     def __init__(self, hass, entry, store):
-        self.client = TwelveClient(async_get_clientsession(hass), entry.options[CONF_TWELVE_KEY])
+        self.client = TwelveClient(async_get_clientsession(hass), entry.options[CONF_TWELVE_KEY],shared_budget(hass))
         from .stock_watchlist import active_symbols,normalize_stocks
         self.stock_watchlist=normalize_stocks(entry.options.get("stock_watchlist",[]))
         self.symbols=active_symbols(entry.options)

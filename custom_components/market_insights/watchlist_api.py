@@ -19,10 +19,11 @@ class WatchlistView(HomeAssistantView):
     def stock_client(self,hass,entry):
         from homeassistant.helpers.aiohttp_client import async_get_clientsession
         from .providers.twelve import TwelveClient
+        from .providers.budget import shared_budget
         key=entry.options.get(CONF_TWELVE_KEY,"").strip()
         if not key:
             raise ProviderError("Twelve Data not configured")
-        return TwelveClient(async_get_clientsession(hass),key)
+        return TwelveClient(async_get_clientsession(hass),key,shared_budget(hass))
 
     async def get(self,request):
         hass,entry=self.entry(request)
@@ -102,7 +103,7 @@ class WatchlistView(HomeAssistantView):
             row=next((x for x in matches if x["symbol"]==symbol),None)
             if row is None:
                 raise ValueError("Instrument not found")
-            quotes=await client.fetch([symbol],watch_stocks={symbol:row})
+            quotes=await client.fetch([symbol],watch_stocks={symbol:row},primary=False)
             if not any(q.instrument_id=="equity:XNAS:"+symbol and q.currency=="USD" for q in quotes):
                 raise ValueError("Instrument not found")
             current[symbol]=row

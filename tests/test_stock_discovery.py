@@ -52,3 +52,29 @@ class StockDiscoveryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(next(r for r in b if r["id"]=="AMD")["daily_analysis"]["status"],"warming_up")
         self.assertEqual(next(r for r in b if r["id"]=="INTC")["daily_analysis"]["status"],"source_unavailable")
         self.assertEqual(hybrid.attempted,8)
+
+    async def test_restart_keeps_reservations(self):
+        class Store:
+            data=None
+            async def async_save(self,data):
+                import copy
+                self.data=copy.deepcopy(data)
+            async def async_load(self):
+                return self.data
+        class Client:
+            async def discovery_quote(self,symbol):
+                return payload(symbol)
+        store=Store()
+        a=StockDiscovery(Client())
+        a.persistence=store
+        await a.refresh([],NOW)
+        b=StockDiscovery(Client())
+        b.persistence=store
+        await b.restore()
+        self.assertEqual(b.attempted,1)
+        self.assertNotIn("AMD",b.pending)
+        for _ in range(7):
+            await b.refresh([],NOW)
+        self.assertEqual(b.attempted,8)
+        self.assertEqual(b.status,"partial")
+        self.assertNotIn("AMD",[r["id"] for r in b.rows])
