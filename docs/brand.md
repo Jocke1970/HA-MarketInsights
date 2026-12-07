@@ -1,0 +1,2 @@
+# MarketInsights brand
+The approved 128 × 128 PNG is bundled at custom_components/market_insights/brand/icon.png and served at /market_insights/brand.png. Git blob SHA 6e531c449714f5b8e11345bef294b3d78f031009, identical to the supplied PNG. Legacy SVG route retained for compatibility. Full HA restart required to register the new static path. This updates the MI card branding, not the upstream Home Assistant brands catalog. CI verifies asset identity and route references; actual browser/HA rendering remains to be tested.
