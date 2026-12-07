@@ -52,3 +52,13 @@ Main and stable releases remain deliberately manual. HA runtime and live provide
 - Crypto Discovery: top 100 by market cap, hourly cache, six-hour trending, manual admin-only watchlist additions; heuristic screening score, not a trading signal.
 - Hardened cache freshness, PNG chunk validation, one icon attempt per cycle, stock budget guard and frontend filtering.
 - HA runtime/provider tests remain pending; equity session calendar and external stock history are incomplete. Existing SVG branding is retained; original approved raster branding requires separate asset integration if not included.
+
+## 2026.12.0b16 — Hybrid equity and Discovery beta
+
+- NASDAQ segment MIC validation, exact watchlist MIC persistence, stable internal IDs.
+- Crypto Discovery v2 directional scoring, stablecoin/gold-backed exclusions, no added external calls.
+- Crypto data-quality diagnostics without relaxing competition continuity rules.
+- Optional bounded Stock Discovery and Hybrid daily analysis from existing Easy Stock cache; separate daily and intraday models, no automatic source switching or daily trade signals.
+- Shared local Twelve Data request budget and persistent daily scan reservations. Limits are local counts, not guaranteed provider credits. Global budget resets on HA restart; incomplete scan results are discarded.
+- Compact Forex chips and market tiles, index duplication removed from Overview, gap-aware sparklines and approved PNG branding.
+- Full HA restart required for new static route. Enable Hybrid and Stock Discovery explicitly; configure matching Easy Stock stocks for daily analytics. Browser/HA verification pending. No verified full trading calendar, corporate-action adjustments, fundamental analysis, or broad historical stock scanner. Championship rules and historical quote ledger unchanged; official season remains disabled.
