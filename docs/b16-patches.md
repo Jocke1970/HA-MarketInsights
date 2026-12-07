@@ -1,0 +1,2 @@
+# b16 patch 1
+Actual AMD Twelve Data sample confirms XNGS for search and quote. Accept NASDAQ operating/segment MICs, persist exact MIC, validate exact quote identity, preserve internal equity:XNAS IDs. Exclude observed stablecoin and gold-backed tokens from general Discovery; no extra provider calls. Session gap segmentation and strict 24h sparkline range; index color matches previous close. Signal groups and championship period labels, empty search and discovery CSS. Crypto continuity policy unchanged pending separate diagnostics. No version bump or beta promotion.

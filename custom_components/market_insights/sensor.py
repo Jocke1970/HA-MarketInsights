@@ -116,6 +116,7 @@ class TwelveSensor(MarketPriceSensor):
         attrs["watch_only"] = watch is not None
         if watch:
             attrs["instrument_name"]=watch["name"]
+            attrs["mic_code"]=watch["mic_code"]
         attrs["provider_status"] = self.coordinator.client.diagnostics.get(symbol, "waiting")
         attrs["market_open"] = self.coordinator.client.market_open.get(symbol)
         if self.key.startswith("equity:"):

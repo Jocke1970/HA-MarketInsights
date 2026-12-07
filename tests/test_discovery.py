@@ -34,3 +34,7 @@ class DiscoveryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(expired["status"],"stale")
         self.assertEqual(expired["trending_status"],"stale")
         self.assertFalse(expired["candidates"][0]["trending"])
+
+    def test_observed_stable_and_gold_tokens(self):
+        rows=[row("ripple-usd",symbol="RLUSD"),row("unknown-u",name="United Stables",symbol="U"),row("pax-gold",symbol="PAXG"),row("tether-gold",symbol="XAUT"),row()]
+        self.assertEqual([x["id"] for x in screen(rows,NOW)],["example"])

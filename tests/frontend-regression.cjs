@@ -64,3 +64,6 @@ assert.match(c.coinIcon(btc),/bitcoin\.png/);
 assert.equal(c.coinIcon(idx),"");
 
 const tiny=c.axisScale([1e-18,1.1e-18]);assert.ok(tiny.hi-tiny.lo<1e-17);assert.match(c.axisGrid(tiny),/e-18/);
+
+c.sparkPoints[idx]=[{t:0,v:100},{t:900000,v:101}];assert.match(c.sparkline(idx),/#fa778a/);
+c.sparkPoints[stock]=[{t:0,v:100},{t:1800000,v:101},{t:200000000,v:102},{t:201800000,v:103}];assert.equal((c.sparkline(stock).match(/<polyline/g)||[]).length,2);

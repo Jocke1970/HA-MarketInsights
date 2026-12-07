@@ -25,3 +25,14 @@ class StockWatchTests(unittest.TestCase):
         rows=[{"symbol":s,"name":s} for s in ["AMD","INTC","GOOG"]]
         self.assertFalse(within_budget({"stock_watchlist":rows}))
         self.assertTrue(within_budget({"stock_watchlist":rows,"twelve_symbols":["AAPL"]}))
+
+    def test_real_amd_segment(self):
+        row={"symbol":"AMD","instrument_name":"Advanced Micro Devices Inc.","exchange":"NASDAQ","mic_code":"XNGS","currency":"USD","instrument_type":"Common Stock"}
+        result=stock_search_rows({"data":[row,{**row,"mic_code":"XMEX","currency":"MXN"}]})
+        self.assertEqual(len(result),1)
+        self.assertEqual(normalize_stocks(result)["AMD"]["mic_code"],"XNGS")
+        payload={"symbol":"AMD","currency":"USD","mic_code":"XNGS","timestamp":1796417940,"close":"450.63000"}
+        now=datetime(2026,12,6,tzinfo=timezone.utc)
+        self.assertEqual(parse_quote("AMD",payload,now,watch_stock=True,expected_mic="XNGS").instrument_id,"equity:XNAS:AMD")
+        with self.assertRaises(ValueError):
+            parse_quote("AMD",payload,now,watch_stock=True,expected_mic="XNCM")

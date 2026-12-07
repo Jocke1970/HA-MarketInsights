@@ -102,7 +102,7 @@ class WatchlistView(HomeAssistantView):
             row=next((x for x in matches if x["symbol"]==symbol),None)
             if row is None:
                 raise ValueError("Instrument not found")
-            quotes=await client.fetch([symbol],watch_stocks=[symbol])
+            quotes=await client.fetch([symbol],watch_stocks={symbol:row})
             if not any(q.instrument_id=="equity:XNAS:"+symbol and q.currency=="USD" for q in quotes):
                 raise ValueError("Instrument not found")
             current[symbol]=row

@@ -32,9 +32,10 @@ class TwelveClient:
         self.diagnostics = {}
         self.market_open = {}
         for symbol in symbols:
+            mic=watch_stocks[symbol]["mic_code"] if symbol in watch_stocks else None
             try:
                 async with self.session.get("https://api.twelvedata.com/quote",
-                    params={"symbol":symbol,"interval":"1min",**({"mic_code":"XNAS"} if symbol in watch_stocks else {})},
+                    params={"symbol":symbol,"interval":"1min",**({"mic_code":mic} if mic else {})},
                     headers={"Authorization":"apikey "+self.key},
                     timeout=aiohttp.ClientTimeout(total=15), allow_redirects=False) as response:
                     if response.status in (401, 403, 429):
@@ -53,7 +54,7 @@ class TwelveClient:
                         if code in (401, 403, 429):
                             break
                         continue
-                    quotes.append(parse_quote(symbol, payload, datetime.now(timezone.utc),watch_stock=symbol in watch_stocks))
+                    quotes.append(parse_quote(symbol, payload, datetime.now(timezone.utc),watch_stock=mic is not None,expected_mic=mic))
                     flag = payload.get("is_market_open")
                     self.market_open[symbol] = flag if isinstance(flag, bool) else None
                     self.diagnostics[symbol] = "ok"

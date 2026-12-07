@@ -5,7 +5,7 @@ import time
 from datetime import datetime,timezone,timedelta
 from .watchlist import valid_id
 
-STABLE={"tether","usd-coin","dai","usds","ethena-usde","paypal-usd","true-usd","first-digital-usd","usdd","frax","global-dollar","world-liberty-financial-usd","usdtb","usd1-wlfi","gemini-dollar","eurc","euro-coin"}
+STABLE={"tether","usd-coin","dai","usds","ethena-usde","paypal-usd","true-usd","first-digital-usd","usdd","frax","global-dollar","world-liberty-financial-usd","usdtb","usd1-wlfi","gemini-dollar","eurc","euro-coin","ripple-usd","united-stables","pax-gold","tether-gold"}
 WRAPPED={"wrapped-bitcoin","wrapped-steth","staked-ether","rocket-pool-eth","coinbase-wrapped-btc","binance-bitcoin","wrapped-ether","renzo-restaked-eth","kelp-dao-restaked-eth","wrapped-solana"}
 TTL=3600
 TREND_TTL=21600
@@ -27,7 +27,7 @@ def screen(payload,now):
         if not valid_id(coin) or not isinstance(name,str) or not 1<=len(name)<=120 or not isinstance(symbol,str) or not 1<=len(symbol)<=32:
             continue
         lower=name.lower()
-        if coin in STABLE or coin in WRAPPED or any(x in lower for x in ("wrapped ","bridged ","stablecoin","staked ","restaked ")):
+        if symbol.upper() in {"RLUSD","PAXG","XAUT"} or lower in {"united stables","ripple usd","pax gold","tether gold"} or coin in STABLE or coin in WRAPPED or any(x in lower for x in ("wrapped ","bridged ","stablecoin","staked ","restaked ")):
             continue
         cap,volume,price,day,week,hour,rank=(number(row.get(k)) for k in ("market_cap","total_volume","current_price","price_change_percentage_24h_in_currency","price_change_percentage_7d_in_currency","price_change_percentage_1h_in_currency","market_cap_rank"))
         if any(v is None for v in (cap,volume,price,day,week,rank)) or cap<100_000_000 or volume<5_000_000 or price<=0 or not 1<=rank<=100 or rank!=int(rank):
