@@ -1,0 +1,2 @@
+# b16 compact Overview
+Crypto and Stocks tiles use a tighter flex layout, primary value above two columns (currencies left, trend/market status/signal right) and sparkline at the bottom. Actual trend duration remains visible, and narrow cards may wrap metadata to avoid clipping. Index tiles are removed from Overview only; the global header, dedicated Indices workspace, index settings and chart access remain. No provider, history, signal or database changes. Browser visual verification pending.

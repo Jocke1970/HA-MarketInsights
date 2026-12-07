@@ -84,3 +84,8 @@ assert.match(c.dailyTechnical(stock),/DAILY ANALYSIS/);assert.match(c.technical(
 c._hass.states[stock].attributes.equity_mode="twelve_data";assert.equal(c.dailyTechnical(stock),"");
 
 c.discoveryType="stock";c.discovery={status:"ok",candidates:[{id:"AMD",symbol:"AMD",name:"AMD",mic_code:"XNGS",price_usd:100,change_session:2,score:70,daily_analysis:{status:"ready",trend:"bullish",last_date:"2026-12-04",indicators:{rsi14:55,return_20_sessions_pct:3}}},{id:"INTC",symbol:"INTC",name:"Intel",mic_code:"XNGS",price_usd:30,change_session:0,score:50}]};assert.match(c.stockDiscoveryWorkspace(),/bullish/);assert.match(c.stockDiscoveryWorkspace(),/not configured/);assert.match(c.stockDiscoveryWorkspace(),/Session score/);
+
+// Compact cards retain both currencies, metadata and chart as final child.
+c.tab="Overview";c.indexPrefs={};c.trends[btc]=2.6;c.trendSpans[btc]=85680000;c.sparkPoints[btc]=[{t:0,v:10},{t:900000,v:12}];
+const compactCard=c.tiles([btc],btc);assert.match(compactCard,/asset compact/);assert.match(compactCard,/asset-currencies/);assert.match(compactCard,/asset-meta/);assert.match(compactCard,/HOLD|NO SIGNAL/);assert.match(compactCard,/SEK/);assert.match(compactCard,/USD/);assert.ok(compactCard.indexOf("asset-meta")<compactCard.indexOf('class="sparkline"'));assert.match(compactCard,/<\/svg><\/button>$/);
+assert.equal(c.visibleEntities().includes(idx),false);assert.match(c.globalBar(),/OMXS30/);c.tab="Indices";assert.equal(c.visibleEntities().includes(idx),true);assert.doesNotMatch(c.tiles([idx],idx),/asset compact/);
