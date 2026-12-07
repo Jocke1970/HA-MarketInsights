@@ -69,6 +69,7 @@ class MarketOptionsFlow(config_entries.OptionsFlow):
                 return self.async_create_entry(title="", data=options)
             errors["base"]="stock_budget"
         return self.async_show_form(step_id="init", data_schema=vol.Schema({
+            vol.Required("equity_mode",default=self.config_entry.options.get("equity_mode","twelve_data")): vol.In({"twelve_data":"Twelve Data (30m)","hybrid":"Hybrid (Twelve Data 30m + Easy Stock 1D)"}),
             vol.Required("stock_discovery_enabled",default=self.config_entry.options.get("stock_discovery_enabled",False)): bool,
             vol.Required("discovery_enabled",default=self.config_entry.options.get("discovery_enabled",True)): bool,
             vol.Required('index_source',default=self.config_entry.options.get('index_source','yahoo' if self.config_entry.options.get('index_enabled') else 'disabled')): vol.In({'disabled':'Disabled','easy_stock':'Easy Stock (HA entities)','yahoo':'Yahoo (experimental direct)'}),

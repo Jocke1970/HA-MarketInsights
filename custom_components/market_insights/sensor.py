@@ -121,6 +121,9 @@ class TwelveSensor(MarketPriceSensor):
         attrs["market_open"] = self.coordinator.client.market_open.get(symbol)
         if self.key.startswith("equity:"):
             attrs["technical_analysis"] = self.coordinator.analysis.get(self.key)
+            attrs["equity_mode"] = self.coordinator.equity_mode
+            if self.coordinator.equity_mode == "hybrid":
+                attrs["daily_analysis"] = self.coordinator.daily_analysis.get(symbol)
         fx = (self.coordinator.data or {}).get("fx:USD:SEK")
         q = self.quote
         if q and self.available and q.currency == "USD" and fx and abs(q.observed_at-fx.observed_at) <= timedelta(minutes=60):

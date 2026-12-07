@@ -45,7 +45,8 @@
           "index_symbols": "Market indices",
           "index_source": "Index data source",
           "discovery_enabled": "Enable Crypto Discovery",
-          "stock_discovery_enabled": "Enable experimental Stock Discovery (extra Twelve Data calls)"
+          "stock_discovery_enabled": "Enable experimental Stock Discovery (extra Twelve Data calls)",
+          "equity_mode": "Stock analysis source mode"
         }
       }
     },

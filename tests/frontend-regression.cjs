@@ -77,3 +77,8 @@ c.fxPrefs[c.fxKey(fx)]=false;assert.equal(c.fxBar(),"");c.fxPrefs={};
 c.config.forex_pairs=["EUR/SEK"];assert.equal(c.fxBar(),"");delete c.config.forex_pairs;
 c.config.forex_header=false;assert.equal(c.fxBar(),"");delete c.config.forex_header;
 const eurusd="sensor.marketinsights_eur_usd_price";c._hass.states[eurusd]=state(eurusd,1.08,{instrument_id:"fx:EUR:USD",symbol:"EUR/USD",unit_of_measurement:"USD"});c.config.entities.push(eurusd);assert.equal(c.category(eurusd),"Forex");assert.match(c.fxBar(),/EUR\/USD/);
+
+// Hybrid supplement must not replace the primary signal model.
+c._hass.states[stock].attributes.equity_mode="hybrid";c._hass.states[stock].attributes.daily_analysis={status:"ready",trend:"bullish",observations:220,required_observations:50,indicators:{ema200:95}};
+assert.match(c.dailyTechnical(stock),/DAILY ANALYSIS/);assert.match(c.technical(stock),/bullish/);assert.equal(c.analysisFor(stock),undefined);assert.doesNotMatch(c.signalBadge(stock),/BUY/);
+c._hass.states[stock].attributes.equity_mode="twelve_data";assert.equal(c.dailyTechnical(stock),"");

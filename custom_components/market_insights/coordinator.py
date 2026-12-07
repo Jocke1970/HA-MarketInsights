@@ -81,10 +81,27 @@ class TwelveCoordinator(DataUpdateCoordinator):
         self.symbols=active_symbols(entry.options)
         self.store = store
         self.analysis = {}
+        self.daily_analysis = {}
+        self.equity_mode = entry.options.get("equity_mode","twelve_data")
+        self.daily_adapter = None
+        if self.equity_mode == "hybrid":
+            from .easy_stock_equity_adapter import EasyStockEquityAdapter
+            self.daily_adapter = EasyStockEquityAdapter(hass)
         super().__init__(hass, _LOGGER, name="market_insights_twelve", config_entry=entry,
                          update_interval=timedelta(minutes=30))
 
     async def _async_update_data(self):
+        self.daily_analysis = {}
+        if self.daily_adapter is not None:
+            from .analysis.hybrid import daily_supplement
+            now = datetime.now(timezone.utc)
+            for symbol in self.symbols:
+                if "/" not in symbol:
+                    try:
+                        self.daily_analysis[symbol] = daily_supplement(symbol,self.daily_adapter,now)
+                    except Exception:
+                        _LOGGER.exception("Daily supplement failed for %s",symbol)
+                        self.daily_analysis[symbol] = {"status":"source_unavailable","source":"easy_stock","timeframe":"1d","currency":"USD"}
         try:
             quotes = await self.client.fetch(self.symbols,watch_stocks=self.stock_watchlist)
             await self.hass.async_add_executor_job(self.store.append, quotes)
