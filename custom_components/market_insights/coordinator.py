@@ -27,6 +27,11 @@ class MarketCoordinator(DataUpdateCoordinator):
         from .discovery import DiscoveryCache
         self.discovery = DiscoveryCache(self.client)
         self.discovery_task = None
+        self.stock_discovery=None
+        self.stock_discovery_task=None
+        if entry.options.get("stock_discovery_enabled",False) and entry.options.get(CONF_TWELVE_KEY,"").strip():
+            from .stock_discovery import StockDiscovery
+            self.stock_discovery=StockDiscovery(TwelveClient(async_get_clientsession(hass),entry.options[CONF_TWELVE_KEY]))
         self.entry = entry
         self.coins = entry.options.get(CONF_COINS, list(COINS))
         from .watchlist import normalize
@@ -59,6 +64,9 @@ class MarketCoordinator(DataUpdateCoordinator):
                 self.icon_task = self.entry.async_create_background_task(self.hass,self.icons.ensure(self.hass,self.all_coins),"market_insights_icon_cache")
             if self.entry.options.get("discovery_enabled",True) and (self.discovery_task is None or self.discovery_task.done()):
                 self.discovery_task=self.entry.async_create_background_task(self.hass,self.discovery.refresh(),"market_insights_discovery")
+            if self.stock_discovery and (self.stock_discovery_task is None or self.stock_discovery_task.done()):
+                from .stock_watchlist import configured_symbols
+                self.stock_discovery_task=self.entry.async_create_background_task(self.hass,self.stock_discovery.refresh(configured_symbols(self.entry.options)),"market_insights_stock_discovery")
             return {q.instrument_id: q for q in primary}
         except AuthenticationError as exc:
             raise ConfigEntryAuthFailed(str(exc)) from None

@@ -12,6 +12,12 @@ class DiscoveryView(HomeAssistantView):
         if len(entries)!=1:
             return self.json({"error":"Integration not loaded"},status_code=503)
         entry=entries[0]
+        if request.query.get("type")=="stock":
+            scanner=entry.runtime_data.stock_discovery
+            if scanner is None:
+                return self.json({"status":"disabled","candidates":[]})
+            from .stock_watchlist import configured_symbols
+            return self.json(scanner.snapshot(configured_symbols(entry.options)))
         if not entry.options.get("discovery_enabled",True):
             return self.json({"status":"disabled","candidates":[]})
         c=entry.runtime_data

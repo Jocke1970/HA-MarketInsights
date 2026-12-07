@@ -66,3 +66,20 @@ class TwelveClient:
         if not quotes:
             raise ProviderError("Twelve Data: no valid completed quotes; check API access")
         return quotes
+
+    async def discovery_quote(self,symbol):
+        """Independent read; do not overwrite live coordinator diagnostics."""
+        async with self.session.get("https://api.twelvedata.com/quote",
+            params={"symbol":symbol,"exchange":"NASDAQ","interval":"1min"},
+            headers={"Authorization":"apikey "+self.key},
+            timeout=aiohttp.ClientTimeout(total=15),allow_redirects=False) as response:
+            if response.status!=200:
+                exc=ProviderError("Stock discovery unavailable")
+                exc.stop_scan=response.status in (401,403,429)
+                raise exc
+            payload=await response.json()
+            if isinstance(payload,dict) and payload.get("status")=="error":
+                exc=ProviderError("Stock discovery provider error")
+                exc.stop_scan=payload.get("code") in (401,403,429)
+                raise exc
+            return payload

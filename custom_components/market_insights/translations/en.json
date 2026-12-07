@@ -44,7 +44,8 @@
           "twelve_symbols": "US equities and FX",
           "index_symbols": "Market indices",
           "index_source": "Index data source",
-          "discovery_enabled": "Enable Crypto Discovery"
+          "discovery_enabled": "Enable Crypto Discovery",
+          "stock_discovery_enabled": "Enable experimental Stock Discovery (extra Twelve Data calls)"
         }
       }
     },
