@@ -63,7 +63,7 @@ class MarketInsightsCard extends HTMLElement {
   }
   historyPoints(id,rows){
     const points=new Map();
-    for(const s of rows){const t=Date.parse(s.attributes?.observed_at||s.attributes?.source_state_updated_at||s.last_updated||s.last_changed),v=this.currencyValue(id,s);if(this.category(id)==="Indices"&&!s.attributes?.observed_at&&s.attributes?.market_state!=="REGULAR"&&s.attributes?.price_is_live!==true)continue;if(Number.isFinite(t)&&v!==null&&!points.has(t))points.set(t,{t,v});}
+    for(const s of rows){const t=Date.parse(s.attributes?.observed_at||s.attributes?.source_state_updated_at||s.last_updated||s.last_changed),v=this.currencyValue(id,s);if(this.category(id)==="Indices"&&!s.attributes?.observed_at&&s.attributes?.market_state!=="REGULAR"&&s.attributes?.price_is_live!==true)continue;if(Number.isFinite(t)&&v!==null&&!points.has(t))points.set(t,{t,v,marketOpen:s.attributes?.market_open});}
     return [...points.values()].sort((a,b)=>a.t-b.t);
   }
   setCurrency(value){
@@ -107,14 +107,14 @@ class MarketInsightsCard extends HTMLElement {
     if(this.category(this.selected)==="Indices"&&this._hass.states[this.selected]?.attributes?.source==="easy_stock"&&this.period>=720)return this.easyStockHistory(force);
     const id=this.selected, unit=this.displayUnit(id), hours=this.period, stamp=this._hass.states[id]?.attributes.received_at||this._hass.states[id]?.last_updated;
     const key=[id,hours,stamp,this.displayUnit(id)].join("|");if(!force&&key===this.historyKey)return;
-    this.historyKey=key;const request=++this.request;this.loading=true;this.error="";this.render();
+    this.historyKey=key;const request=++this.request;this.loading=true;this.error="";this.history=[];this.render();
     try{
       const end=new Date(),start=new Date(end.getTime()-hours*3600000);
       const path="history/period/"+encodeURIComponent(start.toISOString())+"?filter_entity_id="+encodeURIComponent(id)+"&end_time="+encodeURIComponent(end.toISOString());
       const result=await this._hass.callApi("GET",path);
       if(request!==this.request||unit!==this.displayUnit(id))return;
-      this.history=this.historyPoints(id,result?.[0]||[]);
-    }catch(e){if(request!==this.request)return;this.history=[];this.error="Historik kunde inte hämtas från HA Recorder.";}
+      this.history=this.withinRange(this.historyPoints(id,result?.[0]||[]),+start,+end);
+    }catch(e){if(request!==this.request)return;this.history=[];this.historyKey="";this.error="Historik kunde inte hämtas från HA Recorder.";}
     finally{if(request===this.request){this.loading=false;this.render();}}
   }
   dailyIndexPoints(rows,start,end){
@@ -136,15 +136,42 @@ class MarketInsightsCard extends HTMLElement {
   }
   choose(id){if(id===this.selected&&this.detailOpen){this.detailOpen=false;this.chartPanel=null;this.request++;this.render();return;}this.detailOpen=true;this.selected=id;if(!this.coinId(id))this.external=false;this.history=[];this.historyKey="";this.loadHistory(true);this.render();}
   range(h){if(h===this.period)return;this.period=h;this.customStart="";this.customEnd="";this.history=[];this.historyKey="";this.loadHistory(true);this.loadTrends();this.render();}
+  marketSegments(id,points){
+    const category=this.category(id),limit=(category==="Stocks"?90:45)*60000;
+    if(!["Stocks","Indices"].includes(category)||points.some(p=>p.day))return points.length?[points]:[];
+    const segments=[];let segment=[];
+    for(const p of points){if(segment.length&&p.t-segment.at(-1).t>limit){segments.push(segment);segment=[];}segment.push(p);}
+    if(segment.length)segments.push(segment);return segments;
+  }
+  recentSession(id,points){
+    if(!["Stocks","Indices"].includes(this.category(id)))return points;
+    const segments=this.marketSegments(id,points);
+    if(!segments.length)return [];
+    // Most recent observed run, including a one-point newly opened session.
+    // Do not mislabel a previous session as live, or fill missing samples.
+    return segments.at(-1);
+  }
+  withinRange(points,start,end){return points.filter(p=>p.t>=start&&p.t<=end);}
   async loadTrends(){
-    const ids=this.entities(),hours=24;if(!ids.length)return;
+    const ids=this.entities(),hours=168;if(!ids.length)return;
     const key=JSON.stringify([hours,this.historyCurrency,ids.map(id=>[id,this._hass.states[id]?.attributes.received_at||this._hass.states[id]?.last_updated])]);
-    if(key===this.trendKey)return;this.trendKey=key;const request=++this.trendRequest;this.trends={};this.sparkPoints={};this.render();
+    if(key===this.trendKey)return;this.trendKey=key;const request=++this.trendRequest;
+    const nextTrends={},nextPoints={},nextSpans={};
     try{const end=new Date(),start=new Date(end.getTime()-hours*3600000);
-      const path="history/period/"+encodeURIComponent(start.toISOString())+"?filter_entity_id="+encodeURIComponent(ids.join(","))+"&end_time="+encodeURIComponent(end.toISOString());
-      const result=await this._hass.callApi("GET",path);if(request!==this.trendRequest)return;
-      for(const rows of result||[]){const id=rows[0]?.entity_id;if(!ids.includes(id))continue;const points=this.historyPoints(id,rows).filter(p=>p.t>=+start&&p.t<=+end);if(points.length>1&&this.displayValue(id)!==null){this.sparkPoints[id]=points;this.trends[id]=(points.at(-1).v/points[0].v-1)*100;this.trendSpans[id]=points.at(-1).t-points[0].t;}}
-    }catch(e){if(request!==this.trendRequest)return;this.trends={};}finally{if(request===this.trendRequest)this.render();}
+      // One bounded request per group; keep crypto/FX queries at 24h.
+      const groups=[ids.filter(id=>!["Stocks","Indices"].includes(this.category(id))),ids.filter(id=>["Stocks","Indices"].includes(this.category(id)))];
+      for(const group of groups){
+        if(!group.length)continue;
+        const from=group===groups[0]?new Date(+end-86400000):start;
+        const path="history/period/"+encodeURIComponent(from.toISOString())+"?filter_entity_id="+encodeURIComponent(group.join(","))+"&end_time="+encodeURIComponent(end.toISOString());
+        const result=await this._hass.callApi("GET",path);if(request!==this.trendRequest)return;
+        for(const rows of result||[]){const id=rows[0]?.entity_id;if(!group.includes(id))continue;
+          const observed=this.withinRange(this.historyPoints(id,rows),+from,+end);const points=this.recentSession(id,this.category(id)==="Stocks"?observed.filter(p=>p.marketOpen!==false):observed);
+          if(points.length&&this.displayValue(id)!==null){nextPoints[id]=points;if(points.length>1){nextTrends[id]=(points.at(-1).v/points[0].v-1)*100;nextSpans[id]=points.at(-1).t-points[0].t;}}
+        }
+      }
+      this.trends=nextTrends;this.sparkPoints=nextPoints;this.trendSpans=nextSpans;
+    }catch(e){if(request!==this.trendRequest)return;this.trendKey="";this.trends={};this.sparkPoints={};this.trendSpans={};}finally{if(request===this.trendRequest)this.render();}
   }
   spanLabel(ms){
     if(!Number.isFinite(ms)||ms<0)return "—";
@@ -162,13 +189,14 @@ class MarketInsightsCard extends HTMLElement {
   }
   sparkline(id){
     const p=this.sparkPoints[id]||[];
+    if(p.length===1)return '<span class="sparkempty">1 observation · inväntar historik</span>';
     if(p.length<2)return '<span class="sparkempty">Ingen historik</span>';
     const lo=Math.min(...p.map(x=>x.v)),hi=Math.max(...p.map(x=>x.v)),span=hi-lo,t0=p[0].t,dt=p.at(-1).t-t0||1;
     const category=this.category(id),segments=[];let segment=[];
     for(const [i,x] of p.entries()){if(i&&["Stocks","Indices"].includes(category)&&x.t-p[i-1].t>(category==="Stocks"?90:45)*60000){segments.push(segment);segment=[];}segment.push((2+96*(x.t-t0)/dt)+","+(span?28-24*(x.v-lo)/span:16));}if(segment.length)segments.push(segment);
     const delta=category==="Indices"?this.trendValue(id):p.at(-1).v-p[0].v;
     const color=delta>0?"#48dcb6":delta<0?"#fa778a":"#91a5bd";
-    return '<svg class="sparkline" viewBox="0 0 100 32" preserveAspectRatio="none" role="img" aria-label="Lokal kurshistorik, upp till 24 timmar">'+segments.map(points=>points.length===1?'<circle cx="'+points[0].split(",")[0]+'" cy="'+points[0].split(",")[1]+'" r="1.5" fill="'+color+'"/>':'<polyline points="'+points.join(" ")+'" fill="none" stroke="'+color+'" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>').join("")+'</svg>';
+    return '<svg class="sparkline" viewBox="0 0 100 32" preserveAspectRatio="none" role="img" aria-label="'+(["Stocks","Indices"].includes(category)?"Senaste observerade handelsperiod":"Lokal kurshistorik, upp till 24 timmar")+'">'+segments.map(points=>points.length===1?'<circle cx="'+points[0].split(",")[0]+'" cy="'+points[0].split(",")[1]+'" r="1.5" fill="'+color+'"/>':'<polyline points="'+points.join(" ")+'" fill="none" stroke="'+color+'" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>').join("")+'</svg>';
   }
   coinIcon(id){const coin=this.coinId(id);if(typeof coin!=="string"||!/^[a-z0-9][a-z0-9_-]{0,119}$/.test(coin))return "";return '<span class="coin-icon"><span aria-hidden="true">'+MI_ESC(this.label(id).slice(0,3))+'</span><img alt="" loading="lazy" src="/market_insights/icons/'+encodeURIComponent(coin)+'.png"></span>';}
   ticker(){
@@ -191,7 +219,7 @@ class MarketInsightsCard extends HTMLElement {
     if(!Number.isFinite(v))return '<span class="trend muted">—</span>';
     if(this.category(id)==="Indices")return '<span class="trend '+(v>0?"up":v<0?"down":"muted")+'" title="Mot föregående handelsdags stängning">'+(v>0?"+":"")+MI_NUM(v)+' % <small class="trend-duration">· prev close</small></span>';
     const duration=this.spanLabel(span);
-    return '<span class="trend '+(v>0?'up':v<0?'down':'muted')+'" title="Kursförändring mellan första och sista tillgängliga Recorder-värdet">'+(v>0?'↗ +':v<0?'↘ ':'→ ')+MI_NUM(v,2)+' % <small class="trend-duration">('+MI_ESC(duration)+')</small></span>';
+    return '<span class="trend '+(v>0?'up':v<0?'down':'muted')+'" title="'+(this.category(id)==="Stocks"?"Kursförändring inom senaste observerade handelsperiod":"Kursförändring mellan första och sista tillgängliga Recorder-värdet")+'">'+(v>0?'↗ +':v<0?'↘ ':'→ ')+MI_NUM(v,2)+' % <small class="trend-duration">('+MI_ESC(duration)+')</small></span>';
   }
   axisScale(values){
     const min=Math.min(...values),max=Math.max(...values),padding=max===min?Math.max(Math.abs(max)*.005,max===0?.001:Number.MIN_VALUE):(max-min)*.04;
@@ -208,13 +236,13 @@ class MarketInsightsCard extends HTMLElement {
     const a=this.history;if(a.length<2)return '<div class="empty">'+(this.loading?"Hämtar historik…":MI_ESC(this.error||"Inväntar minst två historiska kursvärden"))+'</div>';
     const vals=a.map(p=>p.v),scale=this.axisScale(vals),t0=a[0].t,dt=a.at(-1).t-t0||1;
     const xy=a.map(p=>[12+514*(p.t-t0)/dt,156-144*(p.v-scale.lo)/(scale.hi-scale.lo)]);
-    const line=xy.map(p=>p.join(",")).join(" "),area="12,156 "+line+" "+xy.at(-1)[0]+",156";
+    const segments=this.marketSegments(this.selected,a).map(segment=>segment.map(p=>[12+514*(p.t-t0)/dt,156-144*(p.v-scale.lo)/(scale.hi-scale.lo)]));
     const color=a.at(-1).v>=a[0].v?"#48dcb6":"#fa778a",daily=!!a[0].day;
-    const format=t=>daily?new Date(t).toISOString().slice(0,10):new Intl.DateTimeFormat("sv-SE",{timeZone:this._hass?.config?.time_zone||"Europe/Stockholm",...(dt<=86400000?{hour:"2-digit",minute:"2-digit"}:{month:"short",day:"numeric"})}).format(t);
+    const format=t=>daily?new Date(t).toISOString().slice(0,10):new Intl.DateTimeFormat("sv-SE",{timeZone:this._hass?.config?.time_zone||"Europe/Stockholm",...(this.period===24&&dt<=86400000?{hour:"2-digit",minute:"2-digit"}:dt<=7*86400000?{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"}:{month:"short",day:"numeric"})}).format(t);
     const xlabels=[0,.25,.5,.75,1].map((f,i)=>'<text x="'+(12+514*f)+'" y="174" text-anchor="'+(i===0?"start":i===4?"end":"middle")+'" font-size="9" fill="#91a5bd">'+MI_ESC(format(t0+dt*f))+'</text>').join("");
     const prev=this._hass?.states[this.selected]?.attributes?.previous_close;
     const ref=typeof prev==="number"&&Number.isFinite(prev)&&this.period===24&&this.category(this.selected)==="Indices"&&prev>=scale.lo&&prev<=scale.hi?'<line x1="12" x2="526" y1="'+(156-144*(prev-scale.lo)/(scale.hi-scale.lo))+'" y2="'+(156-144*(prev-scale.lo)/(scale.hi-scale.lo))+'" stroke="#eab86a" stroke-dasharray="5 4"><title>Previous close</title></line>':"";
-    return '<div class="chartwrap"><svg class="chart" viewBox="0 0 620 180" role="img" aria-label="Historisk kursgraf"><defs><linearGradient id="miGrad" x1="0" x2="0" y1="0" y2="1"><stop stop-color="'+color+'" stop-opacity=".28"/><stop offset="1" stop-color="'+color+'" stop-opacity="0"/></linearGradient></defs>'+this.axisGrid(scale)+xlabels+'<polygon points="'+area+'" fill="url(#miGrad)"/>'+ref+'<polyline points="'+line+'" fill="none" stroke="'+color+'" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><g data-crosshair visibility="hidden" pointer-events="none"><line data-cross-line y1="12" y2="156" stroke="#91a5bd" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/><circle data-cross-point r="3.5" fill="#e9f1fc" stroke="'+color+'" stroke-width="1.5"/></g></svg><div class="charttip" hidden></div></div><div class="axis"><span>'+MI_ESC(this.historyUnit())+'</span><span>'+this.priceText(this.selected,Math.min(...vals))+' – '+this.priceText(this.selected,Math.max(...vals))+'</span></div>';
+    return '<div class="chartwrap"><svg class="chart" viewBox="0 0 620 180" role="img" aria-label="Historisk kursgraf"><defs><linearGradient id="miGrad" x1="0" x2="0" y1="0" y2="1"><stop stop-color="'+color+'" stop-opacity=".28"/><stop offset="1" stop-color="'+color+'" stop-opacity="0"/></linearGradient></defs>'+this.axisGrid(scale)+xlabels+segments.map(seg=>{const line=seg.map(p=>p.join(",")).join(" ");return seg.length===1?'<circle cx="'+seg[0][0]+'" cy="'+seg[0][1]+'" r="2" fill="'+color+'"/>':'<polygon points="'+seg[0][0]+',156 '+line+' '+seg.at(-1)[0]+',156" fill="url(#miGrad)"/><polyline points="'+line+'" fill="none" stroke="'+color+'" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>';}).join("")+ref+'<g data-crosshair visibility="hidden" pointer-events="none"><line data-cross-line y1="12" y2="156" stroke="#91a5bd" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/><circle data-cross-point r="3.5" fill="#e9f1fc" stroke="'+color+'" stroke-width="1.5"/></g></svg><div class="charttip" hidden></div></div><div class="axis"><span>'+MI_ESC(this.historyUnit())+'</span><span>'+this.priceText(this.selected,Math.min(...vals))+' – '+this.priceText(this.selected,Math.max(...vals))+'</span></div>';
   }
   bindChartHover(){
     const svg=this.shadowRoot.querySelector(".chart"),tip=this.shadowRoot.querySelector(".charttip");
