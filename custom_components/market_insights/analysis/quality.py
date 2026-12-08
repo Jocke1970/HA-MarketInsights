@@ -1,7 +1,7 @@
 """Read-only diagnostics for completed UTC crypto buckets.
 Never repair, interpolate or modify competition inputs.
 """
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 def window_quality(quotes, as_of, interval_minutes=15, window=96):
     if as_of.utcoffset() is None or interval_minutes<1 or window<1:
@@ -23,7 +23,10 @@ def window_quality(quotes, as_of, interval_minutes=15, window=96):
     latest=max(eligible,key=lambda q:(q.observed_at,q.received_at),default=None)
     def stamp(k):
         return datetime.fromtimestamp(k*step,timezone.utc).isoformat()
-    return {"window_buckets":window,"observed_buckets":len(present),
+    recovery=datetime.fromtimestamp((gaps[-1]+1+window)*step,timezone.utc) if gaps else None
+    return {"recovery_not_before":recovery.isoformat() if recovery else None,
+            "recovery_remaining_buckets":window-contiguous if gaps else None,
+            "window_buckets":window,"observed_buckets":len(present),
             "coverage":len(present)/window,"contiguous_buckets":contiguous,
             "missing_buckets":len(missing),"internal_or_trailing_gaps":len(gaps),
             "unobserved_prefix_buckets":len(missing)-len(gaps),

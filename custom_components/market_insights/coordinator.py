@@ -58,7 +58,8 @@ class MarketCoordinator(DataUpdateCoordinator):
 
     async def _async_update_data(self):
         try:
-            quotes = await self.client.fetch(self.all_coins, include_usd=True)
+            from .collection_recovery import collect_live
+            quotes = await collect_live(self.client,self.all_coins)
             primary = [q for q in quotes if q.currency == "SEK"]
             self.usd_quotes = {q.instrument_id: q for q in quotes if q.currency == "USD"}
             self.inserted = await self.hass.async_add_executor_job(self.store.append, primary)

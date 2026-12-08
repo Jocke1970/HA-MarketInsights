@@ -35,3 +35,10 @@ class QualityTests(unittest.TestCase):
         q=window_quality([quote(i) for i in range(96)],NOW)
         self.assertEqual(q["coverage"],1)
         self.assertEqual(q["status"],"complete")
+
+    def test_recovery_bound(self):
+        rows=[quote(i) for i in range(96) if i!=3]
+        q=window_quality(rows,NOW)
+        self.assertEqual(q["recovery_remaining_buckets"],93)
+        self.assertEqual(datetime.fromisoformat(q["recovery_not_before"]),END+timedelta(minutes=93*15))
+        self.assertIsNone(window_quality([quote(i) for i in range(96)],NOW)["recovery_not_before"])
