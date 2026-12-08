@@ -1,0 +1,2 @@
+# b17 Championship presentation
+Compact accessible standings table with backend competition ranks (ties preserved), period return, total equity and explicitly season-to-date trades and drawdown. Incomplete valuations remain unranked. Click a strategy for available season statistics, including fees and valuation coverage. No new historical equity curve: standings snapshot does not contain time series. Horizontal scrolling on narrow screens. No changes to replay, scoring, portfolio or calendar rules. HA visual verification pending.
