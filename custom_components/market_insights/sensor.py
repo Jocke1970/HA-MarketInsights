@@ -28,6 +28,12 @@ async def async_setup_entry(hass, entry, async_add_entities):
         if indices.symbols:
             async_add_entities([IndexSensor(indices,entry.entry_id,s) for s in indices.symbols],update_before_add=False)
             await indices.async_refresh()
+    if entry.options.get("commodities_enabled",False):
+        from .commodity_coordinator import CommodityCoordinator
+        commodities=CommodityCoordinator(hass,entry)
+        if commodities.symbols:
+            async_add_entities([CommoditySensor(commodities,entry.entry_id,s) for s in commodities.symbols],update_before_add=False)
+            await commodities.async_refresh()
     from .stock_watchlist import active_symbols
     if entry.options.get(CONF_TWELVE_KEY, "").strip() and active_symbols(entry.options):
         from .coordinator import TwelveCoordinator
@@ -213,6 +219,36 @@ class ExternalIndexSensor(IndexSensor):
     @property
     def extra_state_attributes(self):
         attrs={"instrument_id":"index:"+self.symbol,"source":"easy_stock","interval_minutes":15,
+               "provider_status":self.coordinator.diagnostics.get(self.symbol,"waiting")}
+        if self.record:
+            attrs.update({k:v for k,v in self.record.items() if k!="price"})
+        return attrs
+
+class CommoditySensor(CoordinatorEntity,SensorEntity):
+    _attr_has_entity_name=True
+    _attr_state_class=SensorStateClass.MEASUREMENT
+    _attr_icon="mdi:chart-line"
+    def __init__(self,coordinator,entry_id,symbol):
+        from .providers.commodities import COMMODITIES
+        super().__init__(coordinator)
+        self.symbol=symbol
+        self.name_label,self._attr_native_unit_of_measurement=COMMODITIES[symbol]
+        self._attr_name=self.name_label+" futures price"
+        self._attr_unique_id=entry_id+"_commodity_"+symbol
+        self._attr_device_info={"identifiers":{(DOMAIN,entry_id)},"name":"MarketInsights"}
+    @property
+    def record(self):
+        return (self.coordinator.data or {}).get(self.symbol)
+    @property
+    def available(self):
+        return super().available and self.record is not None
+    @property
+    def native_value(self):
+        return self.record["price"] if self.record else None
+    @property
+    def extra_state_attributes(self):
+        attrs={"instrument_id":"commodity:"+self.symbol,"symbol":self.symbol,"commodity_name":self.name_label,
+               "source":"easy_stock","interval_minutes":15,"instrument_type":"futures_reference",
                "provider_status":self.coordinator.diagnostics.get(self.symbol,"waiting")}
         if self.record:
             attrs.update({k:v for k,v in self.record.items() if k!="price"})

@@ -9,6 +9,7 @@ from .const import DOMAIN, COINS, CONF_INTERVAL, DEFAULT_INTERVAL, CONF_COINS, C
 from .providers.async_client import AsyncCoinGeckoClient, AuthenticationError
 from .providers.client import ProviderError
 from .providers.yahoo_parser import INDICES
+from .providers.commodities import COMMODITIES
 
 def key_schema():
     return vol.Schema({vol.Required(CONF_API_KEY): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))})
@@ -74,6 +75,8 @@ class MarketOptionsFlow(config_entries.OptionsFlow):
             vol.Required("discovery_enabled",default=self.config_entry.options.get("discovery_enabled",True)): bool,
             vol.Required('index_source',default=self.config_entry.options.get('index_source','yahoo' if self.config_entry.options.get('index_enabled') else 'disabled')): vol.In({'disabled':'Disabled','easy_stock':'Easy Stock (HA entities)','yahoo':'Yahoo (experimental direct)'}),
             vol.Required('index_symbols',default=self.config_entry.options.get('index_symbols',list(INDICES))): cv.multi_select({s:r[0] for s,r in INDICES.items()}),
+            vol.Required("commodities_enabled",default=self.config_entry.options.get("commodities_enabled",False)): bool,
+            vol.Required("commodity_symbols",default=self.config_entry.options.get("commodity_symbols",list(COMMODITIES))): cv.multi_select({s:r[0]+" ("+r[1]+")" for s,r in COMMODITIES.items()}),
             vol.Required(CONF_INTERVAL, default=self.config_entry.options.get(CONF_INTERVAL, DEFAULT_INTERVAL)): vol.All(vol.Coerce(int), vol.Range(min=10, max=120)),
             vol.Required(CONF_COINS, default=self.config_entry.options.get(CONF_COINS, list(COINS))): vol.All(cv.multi_select(COINS), vol.Length(min=1)),
             vol.Optional(CONF_TWELVE_KEY, description={"suggested_value": self.config_entry.options.get(CONF_TWELVE_KEY, "")}): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
