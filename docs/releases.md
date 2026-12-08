@@ -62,3 +62,14 @@ Main and stable releases remain deliberately manual. HA runtime and live provide
 - Shared local Twelve Data request budget and persistent daily scan reservations. Limits are local counts, not guaranteed provider credits. Global budget resets on HA restart; incomplete scan results are discarded.
 - Compact Forex chips and market tiles, index duplication removed from Overview, gap-aware sparklines and approved PNG branding.
 - Full HA restart required for new static route. Enable Hybrid and Stock Discovery explicitly; configure matching Easy Stock stocks for daily analytics. Browser/HA verification pending. No verified full trading calendar, corporate-action adjustments, fundamental analysis, or broad historical stock scanner. Championship rules and historical quote ledger unchanged; official season remains disabled.
+
+## 2026.12.0b17 — Commodity futures and dashboard refinement
+
+- Hybrid backend and frontend verified in HA b16 for AAPL/MSFT/NVDA/TSLA, each 251 daily observations through 2026-12-07. Responsive analysis panels, progress indicators and separate diagnostics; no strategy changes.
+- Read-only gap recovery estimate and one bounded transport/decoding retry (not rate limit or auth). No historical repairs or changed continuity rules.
+- Strict local Recorder chart bounds, separated stock/index intraday segments and latest observed session sparklines. Session grouping is a gap-based proxy, not a calendar.
+- Compact Championship with backend ranks, period return, season trades/DD and clickable strategy statistics; compact Signals with shared block reasons and presentation-only stale action guard.
+- Rounded brand image corners; original asset unchanged.
+- Optional Easy Stock commodity futures, eight selectable symbols, native units, separate tab and ticker, Recorder charts; no trading or Championship inclusion. Commodity gap threshold 90 minutes supports initial 30-minute source polling. Index header remains index-only.
+- Stock Discovery enabled and cache endpoint verified in HA, live scan and candidate daily supplement pending. Avoid reloads during an active scan; reservations persist but results are in memory.
+- Full HA restart and browser refresh recommended after upgrade. New UI and commodity source availability require runtime validation. Official season disabled; main unchanged.

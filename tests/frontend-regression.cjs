@@ -111,3 +111,6 @@ compactSignals=c.compactSignalCard(stock,{...blockedData,status:"ready",signals:
 
 // Commodity is a separate native-unit market, never a crypto/equity signal.
 const gold="sensor.custom_gold";c._hass.states[gold]=state(gold,3800,{instrument_id:"commodity:GC=F",commodity_name:"Gold",symbol:"GC=F",unit_of_measurement:"USD/oz t",source:"easy_stock",market_state:"REGULAR",change_percent:1.5});assert.equal(c.entities().includes(gold),true);assert.equal(c.category(gold),"Commodities");assert.equal(c.displayUnit(gold),"USD/oz t");assert.equal(c.displayValue(gold),3800);assert.equal(c.trendValue(gold),1.5);assert.equal(c.signalBadge(gold),"");c.tab="Commodities";assert.equal(c.visibleEntities().length,1);assert.match(c.navigation(),/Commodities/);assert.match(c.tiles([gold],gold),/Gold/);c.tab="Overview";assert.equal(c.visibleEntities().includes(gold),false);
+
+// Commodities must not appear in the index header or its settings.
+assert.doesNotMatch(c.globalBar(),/Gold/);assert.doesNotMatch(c.indexSettings(),/Gold/);assert.equal(c.marketSegments(gold,[{t:0,v:100},{t:3600000,v:101}]).length,1);
