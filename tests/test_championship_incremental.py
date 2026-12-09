@@ -266,3 +266,91 @@ class IncrementalTests(unittest.TestCase):
                 db.execute("UPDATE result_summary SET digest='bad'")
             with self.assertRaisesRegex(ValueError,"Corrupt"):
                 store.advance(SEASON,rows,end,compact=True,summary=True)
+
+    def test_receipt_cursor_reference_digest_and_restart(self):
+        from custom_components.market_insights.storage import QuoteStore
+        rows=quotes()
+        with TemporaryDirectory() as d:
+            ledger=QuoteStore(d)
+            store=IncrementalChampionshipStore(d)
+            for n in (1,2,4,8,12,20):
+                end=START+STEP*n
+                ledger.append([q for q in rows if q.received_at<=end])
+                report=store.advance_from_store(SEASON,ledger,end)
+                ref=replay(ledger.championship_input(SEASON.universe,START-STEP*500,end),START,end,UNIVERSE)
+                self.assertEqual(report.input_digest,ref.input_digest)
+                self.assertEqual(store.last_receipt_mode,"full" if n in (1,12) else "delta")
+                if n not in (1,12):
+                    self.assertLess(store.last_receipt_rows,store.last_quote_count)
+                for x,y in zip(report.results,ref.results):
+                    self.assertEqual(x.final,y.final)
+                    self.assertEqual(x.trade_count,len(y.trades))
+                    self.assertEqual(x.max_drawdown_pct,y.max_drawdown_pct)
+                    self.assertEqual(x.valuation_coverage,y.valuation_coverage)
+                for kind in ("day","week","month","season"):
+                    self.assertEqual(standings(SEASON,report,kind,end),standings(SEASON,ref,kind,end))
+                if n==8:
+                    store=IncrementalChampionshipStore(d)
+            self.assertIsNotNone(store.evidence(SEASON.id,SEASON.end))
+
+    def test_cursor_late_insert_and_mutation_fail_closed(self):
+        from custom_components.market_insights.storage import QuoteStore
+        for change in ("insert","update","delete"):
+            with self.subTest(change=change), TemporaryDirectory() as d:
+                ledger=QuoteStore(d)
+                ledger.append(quotes())
+                store=IncrementalChampionshipStore(d)
+                end=START+STEP*2
+                store.advance_from_store(SEASON,ledger,end)
+                if change=="insert":
+                    ledger.append([Quote(UNIVERSE[0][0],"SEK",Decimal(123),START-timedelta(seconds=5),START,UNIVERSE[0][1])])
+                else:
+                    with sqlite3.connect(ledger.path) as db:
+                        if change=="update":
+                            db.execute("UPDATE quotes SET price='999' WHERE received<=?",(START.isoformat(timespec="microseconds"),))
+                        else:
+                            db.execute("DELETE FROM quotes WHERE received<=?",(START.isoformat(timespec="microseconds"),))
+                with self.assertRaisesRegex(ValueError,"prefix changed"):
+                    store.advance_from_store(SEASON,ledger,end+STEP)
+                self.assertEqual(store.next_tick(SEASON),end)
+
+    def test_cursor_rollback_and_uncommitted_receipt(self):
+        from custom_components.market_insights.storage import QuoteStore
+        with TemporaryDirectory() as d:
+            ledger=QuoteStore(d)
+            ledger.append(quotes())
+            store=IncrementalChampionshipStore(d)
+            end=START+STEP
+            store.advance_from_store(SEASON,ledger,end)
+            new=Quote(UNIVERSE[0][0],"SEK",Decimal(123),end,end,UNIVERSE[0][1])
+            ledger.append([new])
+            # This receipt was not eligible at the previous report cutoff.
+            # It must be included exactly once after the next tick.
+            with patch.object(store,"_archive",side_effect=RuntimeError("crash")):
+                with self.assertRaisesRegex(RuntimeError,"crash"):
+                    store.advance_from_store(SEASON,ledger,end+STEP)
+            self.assertEqual(store.next_tick(SEASON),end)
+            result=store.advance_from_store(SEASON,ledger,end+STEP)
+            ref=replay(ledger.championship_input(SEASON.universe,START-STEP*500,end+STEP),START,end+STEP,UNIVERSE)
+            self.assertEqual(result.input_digest,ref.input_digest)
+            self.assertEqual(result,store.advance_from_store(SEASON,ledger,end+STEP))
+
+    def test_cursor_legacy_and_full_reference_path(self):
+        from custom_components.market_insights.storage import QuoteStore
+        with TemporaryDirectory() as d:
+            ledger=QuoteStore(d)
+            ledger.append(quotes())
+            store=IncrementalChampionshipStore(d)
+            end=START+STEP
+            full=ledger.championship_input(SEASON.universe,START-STEP*500,end)
+            store.advance(SEASON,full,end)
+            summary=store.advance_from_store(SEASON,ledger,end)
+            self.assertEqual(store.last_receipt_mode,"full")
+            self.assertEqual(summary.input_digest,replay(full,START,end,UNIVERSE).input_digest)
+            store.advance_from_store(SEASON,ledger,end+STEP)
+            self.assertEqual(store.last_receipt_mode,"delta")
+            end+=STEP
+            full=ledger.championship_input(SEASON.universe,START-STEP*500,end)
+            self.assertEqual(store.advance(SEASON,full,end),replay(full,START,end,UNIVERSE))
+            store.advance_from_store(SEASON,ledger,end+STEP)
+            self.assertEqual(store.last_receipt_mode,"full")

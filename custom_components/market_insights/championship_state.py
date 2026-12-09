@@ -15,7 +15,7 @@ from .championship_store import encode
 from .championship import period,completed_standings
 from .portfolio import iso
 from .backtest import STEP
-from .championship_incremental import ReplayState,ordered_input,input_digest
+from .championship_incremental import ReplayState,ordered_input,input_digest,ReceiptHash
 from .championship_summary import empty_stats,accumulate,report_summary
 
 SCHEMA=1
@@ -34,6 +34,10 @@ class IncrementalChampionshipStore:
     def __init__(self,directory):
         self.path=Path(directory)/"championship_state.sqlite3"
         self._audited=set()
+        self._receipt_hashes={}
+        self.last_receipt_mode="full"
+        self.last_receipt_rows=0
+        self.last_quote_count=0
         self.path.parent.mkdir(parents=True,exist_ok=True)
         with closing(sqlite3.connect(self.path)) as db,db:
             if db.execute("PRAGMA user_version").fetchone()[0] not in (0,SCHEMA):
@@ -44,6 +48,7 @@ class IncrementalChampionshipStore:
             db.execute("CREATE TABLE IF NOT EXISTS period_archive (season TEXT NOT NULL, kind TEXT NOT NULL, start TEXT NOT NULL, end TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(season,kind,start,end))")
             db.execute("CREATE TABLE IF NOT EXISTS result_projection (season TEXT NOT NULL, at TEXT NOT NULL, payload BLOB NOT NULL, digest TEXT NOT NULL, evidence_digest TEXT NOT NULL, PRIMARY KEY(season,at))")
             db.execute("CREATE TABLE IF NOT EXISTS result_summary (season TEXT PRIMARY KEY, next_tick TEXT NOT NULL, payload BLOB NOT NULL, digest TEXT NOT NULL)")
+            db.execute("CREATE TABLE IF NOT EXISTS receipt_cursor (season TEXT PRIMARY KEY, next_tick TEXT NOT NULL, token TEXT NOT NULL, count INTEGER NOT NULL, digest TEXT NOT NULL)")
             db.execute("PRAGMA user_version=1")
 
     def _load_summary(self,db,season,next_tick,full_audit):
@@ -133,6 +138,7 @@ class IncrementalChampionshipStore:
             db.execute("BEGIN IMMEDIATE")
             self._audit_projection(db,season_id)
         self._audited.discard(season_id)
+        self._receipt_hashes.pop(season_id,None)
 
 
     def next_tick(self,season):
@@ -170,7 +176,11 @@ class IncrementalChampionshipStore:
                        (season.id,kind,table.start,table.end,encode(asdict(table))))
 
 
-    def advance(self,season,quotes,cutoff,*,compact=False,summary=False):
+    def advance_from_store(self,season,store,cutoff):
+        """Use receipt cursor with exact legacy digest; rebuild hash on restart."""
+        return self.advance(season,None,cutoff,compact=True,summary=True,source=store)
+
+    def advance(self,season,quotes,cutoff,*,compact=False,summary=False,source=None):
         """Advance using a complete point-in-time input prefix, never rewrite evidence.
 
         This first stage reads the prefix to verify its integrity; strategy
@@ -185,7 +195,8 @@ class IncrementalChampionshipStore:
         cutoff=cutoff.astimezone(timezone.utc)
         if cutoff<=season.start or cutoff>season.end or cutoff.minute%15 or cutoff.second or cutoff.microsecond:
             raise ValueError("Invalid championship cutoff")
-        ordered=ordered_input(quotes,season,cutoff)
+        if source is not None and not summary:
+            raise ValueError("Receipt cursor requires summary report")
         with closing(sqlite3.connect(self.path)) as db,db:
             db.execute("BEGIN IMMEDIATE")
             row=db.execute("SELECT fingerprint,rules,next_tick,receipt_count,receipt_digest,state,state_digest FROM runs WHERE season=?",(season.id,)).fetchone()
@@ -197,33 +208,73 @@ class IncrementalChampionshipStore:
                 if iso(state.next_tick)!=next_tick or cutoff<state.next_tick:
                     raise ValueError("Invalid or regressive championship checkpoint")
                 previous=state.next_tick-STEP
-                prefix=[q for q in ordered if q.received_at<=previous]
-                if count!=len(prefix) or digest!=input_digest(prefix):
-                    raise ValueError("Committed receipt prefix changed")
+                committed_digest=digest
             else:
                 state=ReplayState(season)
                 count=0
+                previous=None
+                committed_digest=ReceiptHash().digest()
                 if db.execute("SELECT 1 FROM intervals WHERE season=? LIMIT 1",(season.id,)).fetchone():
                     raise ValueError("Orphan championship intervals")
+            token=None
+            mode="full"
+            prefix_hash=ReceiptHash()
+            if source is not None:
+                saved=db.execute("SELECT next_tick,token,count,digest FROM receipt_cursor WHERE season=?",
+                                 (season.id,)).fetchone()
+                cached=self._receipt_hashes.get(season.id)
+                # The persisted cursor is tied to the exact committed prefix.
+                # Hashlib state is process-local; never trust a cursor on restart
+                # until the reference prefix has been reconstructed.
+                if saved and cached and season.id in self._audited:
+                    expected=(iso(state.next_tick),count,committed_digest)
+                    if (saved[0],saved[2],saved[3])!=expected:
+                        raise ValueError("Invalid receipt cursor checkpoint")
+                    if cached[0]==tuple(saved) and cached[1].count==count and cached[1].digest()==committed_digest:
+                        token=json.loads(saved[1])
+                quotes,new_token,mode=source.championship_receipts(
+                    season.universe,season.start-STEP*500,cutoff,previous=previous,token=token)
+                if mode=="delta":
+                    prefix_hash=cached[1].copy()
+                token=new_token
+            ordered=ordered_input(quotes,season,cutoff)
+            if mode=="full":
+                prefix=[q for q in ordered if previous is not None and q.received_at<=previous]
+                prefix_hash.extend(prefix)
+                if count!=prefix_hash.count or committed_digest!=prefix_hash.digest():
+                    raise ValueError("Committed receipt prefix changed")
+                cursor=count
+            else:
+                if any(q.received_at<=previous for q in ordered):
+                    raise ValueError("Receipt cursor returned committed quote")
+                cursor=0
             full_audit=season.id not in self._audited or not compact
             if full_audit:
                 self._audit_projection(db,season.id)
             aggregate=self._load_summary(db,season,state.next_tick,full_audit)
-            cursor=count
             while state.next_tick<cutoff:
                 tick=state.next_tick
                 begin=cursor
                 while cursor<len(ordered) and ordered[cursor].received_at<=tick:
                     cursor+=1
-                event=state.step(ordered[begin:cursor])
+                receipts=ordered[begin:cursor]
+                prefix_hash.extend(receipts)
+                event=state.step(receipts)
                 payload,digest=pack(event)
                 db.execute("INSERT INTO intervals VALUES(?,?,?,?)",(season.id,iso(tick),payload,digest))
                 self._write_projection(db,season.id,event,digest)
                 accumulate(aggregate,event)
             payload,digest=pack(state.dump())
             db.execute("INSERT INTO runs VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(season) DO UPDATE SET next_tick=excluded.next_tick,receipt_count=excluded.receipt_count,receipt_digest=excluded.receipt_digest,state=excluded.state,state_digest=excluded.state_digest",
-                       (season.id,season.fingerprint,encode(season.rules()),iso(state.next_tick),cursor,
-                        input_digest(ordered[:cursor]),payload,digest))
+                       (season.id,season.fingerprint,encode(season.rules()),iso(state.next_tick),prefix_hash.count,
+                        prefix_hash.digest(),payload,digest))
+            cursor_row=None
+            if source is not None:
+                cursor_row=(iso(state.next_tick),encode(token),prefix_hash.count,prefix_hash.digest())
+                db.execute("INSERT INTO receipt_cursor VALUES(?,?,?,?,?) ON CONFLICT(season) DO UPDATE SET next_tick=excluded.next_tick,token=excluded.token,count=excluded.count,digest=excluded.digest",
+                           (season.id,*cursor_row))
+            else:
+                db.execute("DELETE FROM receipt_cursor WHERE season=?",(season.id,))
             payload,digest=pack(aggregate)
             db.execute("INSERT INTO result_summary VALUES(?,?,?,?) ON CONFLICT(season) DO UPDATE SET next_tick=excluded.next_tick,payload=excluded.payload,digest=excluded.digest",
                        (season.id,iso(state.next_tick),payload,digest))
@@ -249,9 +300,12 @@ class IncrementalChampionshipStore:
                 if expected!=cutoff:
                     raise ValueError("Missing championship intervals")
             final_receipts=ordered[cursor:]
+            report_hash=prefix_hash.copy()
+            report_hash.extend(final_receipts)
+            report_digest=report_hash.digest()
             sealed=db.execute("SELECT receipt_digest,payload,digest FROM terminal WHERE season=?",
                               (season.id,)).fetchone()
-            if sealed and (cutoff!=season.end or sealed[0]!=input_digest(ordered)):
+            if sealed and (cutoff!=season.end or sealed[0]!=report_digest):
                 raise ValueError("Sealed season receipt prefix changed")
             if cutoff==season.end:
                 event=deepcopy(state).step(final_receipts,preview=True)
@@ -261,14 +315,21 @@ class IncrementalChampionshipStore:
                         raise ValueError("Sealed season valuation changed")
                 else:
                     db.execute("INSERT INTO terminal VALUES(?,?,?,?)",
-                               (season.id,input_digest(ordered),payload,digest))
+                               (season.id,report_digest,payload,digest))
             if summary:
-                report=report_summary(state,cutoff,input_digest(ordered),aggregate,
+                report=report_summary(state,cutoff,report_digest,aggregate,
                                       self._boundary_events(db,season,cutoff),final_receipts)
             else:
                 report=state.report(cutoff,ordered,steps(),final_receipts)
             self._archive(db,season,report,cutoff)
         self._audited.add(season.id)
+        if cursor_row is not None:
+            self._receipt_hashes[season.id]=(cursor_row,prefix_hash)
+        else:
+            self._receipt_hashes.pop(season.id,None)
+        self.last_receipt_mode=mode
+        self.last_receipt_rows=len(ordered)
+        self.last_quote_count=report_hash.count
         return report
 
     def evidence(self,season_id,at):

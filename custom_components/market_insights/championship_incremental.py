@@ -32,6 +32,30 @@ def ordered_input(quotes,season,end):
         dedup[key]=q
     return sorted(dedup.values(),key=lambda q:(q.received_at,q.instrument_id,q.source,q.observed_at))
 
+class ReceiptHash:
+    """Streaming form of the reference canonical JSON-array SHA-256."""
+    def __init__(self):
+        self.hash=sha256(b"[")
+        self.count=0
+
+    def copy(self):
+        other=ReceiptHash()
+        other.hash=self.hash.copy()
+        other.count=self.count
+        return other
+
+    def extend(self,quotes):
+        for q in quotes:
+            if self.count:
+                self.hash.update(b",")
+            self.hash.update(json.dumps(quote_row(q),separators=(",",":")).encode())
+            self.count+=1
+
+    def digest(self):
+        h=self.hash.copy()
+        h.update(b"]")
+        return h.hexdigest()
+
 def input_digest(quotes):
     return sha256(json.dumps([quote_row(q) for q in quotes],separators=(",",":")).encode()).hexdigest()
 

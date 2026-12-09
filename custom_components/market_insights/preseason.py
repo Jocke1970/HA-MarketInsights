@@ -47,12 +47,13 @@ def calculate(store,coins,now,watch_coins=(),persistent=None,*,analysis_only=Fal
         run=replace(season,id=season.id+"_"+season.fingerprint)
         from .backtest import STEP
         cutoff=min(target,persistent.next_tick(run)+STEP*96)
-        quotes=store.championship_input(universe,season.start-timedelta(minutes=7500),cutoff)
-        report=persistent.advance(run,quotes,cutoff,compact=True,summary=True)
+        report=persistent.advance_from_store(run,store,cutoff)
+        quote_count=persistent.last_quote_count
         archived=persistent.archives(run.id)
     else:
         quotes=store.championship_input(universe,season.start-timedelta(minutes=7500),cutoff)
         report=replay(quotes,season.start,cutoff,universe,season.policy)
+        quote_count=len(quotes)
     tables={}
     for kind in ("day","week","month","season"):
         table=standings(season,report,kind,cutoff)
@@ -63,7 +64,7 @@ def calculate(store,coins,now,watch_coins=(),persistent=None,*,analysis_only=Fal
                        "max_drawdown_pct":plain(r.max_drawdown_pct),"coverage":plain(r.valuation_coverage)}
            for r in report.results}
     result={"status":phase,"season":season.id,"as_of":iso(cutoff),"mode":"recorded_replay",
-            "analysis":analysis,"official_enabled":False,"quote_count":len(quotes),"standings":tables.get("season",{}).get("standings",[]),
+            "analysis":analysis,"official_enabled":False,"quote_count":quote_count,"standings":tables.get("season",{}).get("standings",[]),
             "tables":tables,"strategies":stats,"input_digest":report.input_digest}
     if run is not None:
         result.update({"mode":"persistent_preseason","run_id":run.id,
@@ -72,5 +73,7 @@ def calculate(store,coins,now,watch_coins=(),persistent=None,*,analysis_only=Fal
                        "latest_archives":{kind:next((t for t in reversed(archived) if t["kind"]==kind),None)
                                           for kind in ("day","week","month","season")},
                        "calculation_ms":round((perf_counter()-started)*1000,1),
-                       "history_mode":"incremental_summary_full_input_audit"})
+                       "history_mode":"incremental_summary_receipt_cursor",
+                       "receipt_mode":persistent.last_receipt_mode,
+                       "receipt_rows_read":persistent.last_receipt_rows})
     return result

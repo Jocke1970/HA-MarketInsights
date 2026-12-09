@@ -15,3 +15,5 @@ A single read transaction obtains consistent quote input across the universe. Fu
 C3a runtime history_mode=compact_projection_full_input_audit. Compact results avoid repeated decoding of full historical signal evidence; full journal audit on restart or explicit call. Complete quote-prefix integrity check retained. Runtime timing on Raspberry Pi remains pending.
 
 C3b: history_mode=incremental_summary_full_input_audit. Running statistics replace full historical result reconstruction in HA; exact boundary marks and archive results are retained. The complete quote input audit remains in place. Raspberry Pi performance has not yet been measured.
+
+C3c: history_mode=incremental_summary_receipt_cursor. Receipt cursor reads new source rows under the same SQLite snapshot, with full audit on restart or possible historical mutation. receipt_mode, receipt_rows_read, quote_count and calculation_ms allow HA performance acceptance. No extra provider calls; no official activation. The source insert journal grows with successful quote insertions; monitor storage.
