@@ -116,11 +116,15 @@ def _validate(data):
         or (k=="restart")!=(v=="legacy_reservation") for k,v in errors.items())
         or seen.intersection(errors) or set(pending).intersection(seen|set(errors))
         or len(seen)+len(set(errors)-{"restart"})>attempted
+        or ("restart" not in errors and len(seen)+len(errors)!=attempted)
         or status not in TERMINAL|{"scanning"}
         or (status in TERMINAL and pending)
         or (status in ("ok","partial") and not rows)
         or (status in ("empty","unavailable") and rows)
-        or (status=="ok" and errors)):
+        or (status=="ok" and errors)
+        or (status=="partial" and not errors)
+        or (status=="empty" and attempted)
+        or (status=="unavailable" and not attempted)):
         raise ValueError("Invalid scan progress")
     updated=data["scan_updated_at"]
     if updated is not None and _stamp(updated).astimezone(NY).date()<day:
@@ -193,11 +197,11 @@ class StockDiscovery:
             self._publish()
             # A crash after the final reservation must not leave the scan open.
             if self.status=="scanning" and not self.pending:
+                previous_result=self.last_result
                 self._finish(_stamp(self.scan_updated_at))
-                await self.reserve()
-                self._publish()
+                await self._save_progress(previous_result)
             elif legacy:
-                await self.reserve()
+                await self._save_progress(self.last_result)
         except Exception:
             self.day=datetime.now(NY).date()
             self.attempted=MAX_REQUESTS
@@ -293,13 +297,17 @@ class StockDiscovery:
         result=self.last_result
         local=now.astimezone(NY)
         # No exchange holiday calendar: this is scan freshness, not a live quote.
-        due=local.date() if local.weekday()<5 and local.time()>=time(16,15) else None
+        due=local.date()
+        if local.time()<time(16,15):
+            due-=timedelta(days=1)
+        while due.weekday()>=5:
+            due-=timedelta(days=1)
         freshness="missing"
         if result:
             stamp=_stamp(result["updated_at"])
             freshness="current" if (
                 self.day.isoformat()==result["day"] and self.status in ("ok","partial")
-                and (due is None or due.isoformat()<=result["day"])
+                and due.isoformat()<=result["day"]
                 and timedelta(0)<=now-stamp<=timedelta(days=4)) else "stale"
         status="stale" if freshness=="stale" and self.status!="storage_error" else self.status
         return {"source":"twelve_data","scan_day":self.day.isoformat() if self.day else None,

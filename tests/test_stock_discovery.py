@@ -209,3 +209,57 @@ class PersistentDiscoveryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(b.status,"storage_error")
         self.assertEqual(b.attempted,8)
         self.assertEqual(b.rows,[])
+
+    async def test_cancel_after_reservation_never_retries(self):
+        import asyncio
+        class CancelClient(CacheClient):
+            async def discovery_quote(self,symbol):
+                self.calls.append(symbol)
+                raise asyncio.CancelledError
+        store=MemoryStore()
+        a=await self.make(store,CancelClient())
+        with self.assertRaises(asyncio.CancelledError):
+            await a.refresh([],NOW)
+        b=await self.make(store)
+        await b.refresh([],NOW)
+        self.assertEqual(b.client.calls,["INTC"])
+        self.assertEqual(b.errors["AMD"],"interrupted")
+        self.assertEqual(b.attempted,2)
+
+    async def test_provider_stop_scan_persists_terminal_state(self):
+        class StopError(Exception):
+            stop_scan=True
+        class StopClient(CacheClient):
+            async def discovery_quote(self,symbol):
+                self.calls.append(symbol)
+                raise StopError()
+        store=MemoryStore()
+        a=await self.make(store,StopClient())
+        await a.refresh([],NOW)
+        b=await self.make(store)
+        await b.refresh([],NOW)
+        self.assertEqual(b.client.calls,[])
+        self.assertEqual(b.status,"unavailable")
+        self.assertEqual(b.attempted,1)
+
+    async def test_restore_finalization_save_failure_not_published(self):
+        store=MemoryStore(fail_at=16)
+        a=await self.make(store)
+        for _ in range(8):
+            await a.refresh([],NOW)
+        store.fail_at=17
+        b=await self.make(store)
+        self.assertEqual(b.status,"storage_error")
+        self.assertEqual(b.snapshot([],NOW)["freshness"],"missing")
+        self.assertIsNone(b.snapshot([],NOW)["result_day"])
+        self.assertEqual(b.rows,[])
+        await b.refresh([],NOW)
+        self.assertEqual(b.client.calls,[])
+
+    async def test_missed_weekday_detected_before_next_close(self):
+        from datetime import timedelta
+        a=await self.make(MemoryStore())
+        for _ in range(8):
+            await a.refresh([],NOW)
+        self.assertEqual(a.snapshot([],NOW+timedelta(days=1,hours=-8))["freshness"],"current")
+        self.assertEqual(a.snapshot([],NOW+timedelta(days=2,hours=-8))["freshness"],"stale")
