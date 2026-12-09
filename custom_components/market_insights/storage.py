@@ -21,6 +21,7 @@ class QuoteStore:
             if version not in (0, 1):
                 raise RuntimeError("Unsupported database schema")
             db.execute("CREATE TABLE IF NOT EXISTS quotes (instrument TEXT NOT NULL, currency TEXT NOT NULL, source TEXT NOT NULL, observed TEXT NOT NULL, received TEXT NOT NULL, price TEXT NOT NULL, PRIMARY KEY (instrument, currency, source, observed))")
+            db.execute("CREATE INDEX IF NOT EXISTS quotes_receipt ON quotes(instrument,currency,source,received,observed)")
             db.execute("PRAGMA user_version=1")
 
     def append(self, quotes):

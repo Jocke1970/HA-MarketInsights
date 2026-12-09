@@ -155,3 +155,61 @@ class IncrementalTests(unittest.TestCase):
             self.assertIsNone(store.evidence(season.id,season.end))
             self.assertEqual(store.next_tick(season),START+STEP)
             self.assertEqual(store.archives(season.id),[])
+
+    def test_compact_projection_equivalence_and_restart(self):
+        rows=quotes()
+        with TemporaryDirectory() as d:
+            store=IncrementalChampionshipStore(d)
+            for n in (1,4,8,12,20):
+                end=START+STEP*n
+                report=store.advance(SEASON,rows,end,compact=True)
+                self.assertEqual(report,replay(rows,START,end,UNIVERSE))
+                store=IncrementalChampionshipStore(d)
+                self.assertEqual(store.advance(SEASON,rows,end,compact=True),report)
+            store.audit(SEASON.id)
+            with sqlite3.connect(store.path) as db:
+                self.assertEqual(db.execute("SELECT COUNT(*) FROM result_projection").fetchone()[0],20)
+
+    def test_compact_path_does_not_decode_old_evidence(self):
+        from custom_components.market_insights import championship_state as module
+        rows=quotes()
+        with TemporaryDirectory() as d:
+            store=IncrementalChampionshipStore(d)
+            store.advance(SEASON,rows,START+STEP*4,compact=True)
+            original=module.unpack
+            def check(payload,digest):
+                event=original(payload,digest)
+                if "decisions" in event:
+                    raise AssertionError("Full evidence decoded on routine compact advance")
+                return event
+            with patch.object(module,"unpack",side_effect=check):
+                report=store.advance(SEASON,rows,START+STEP*5,compact=True)
+            self.assertEqual(report,replay(rows,START,START+STEP*5,UNIVERSE))
+
+    def test_legacy_projection_migration_and_link_validation(self):
+        rows=quotes()
+        with TemporaryDirectory() as d:
+            store=IncrementalChampionshipStore(d)
+            end=START+STEP*3
+            expected=store.advance(SEASON,rows,end)
+            with sqlite3.connect(store.path) as db:
+                db.execute("DROP TABLE result_projection")
+            store=IncrementalChampionshipStore(d)
+            self.assertEqual(store.advance(SEASON,rows,end,compact=True),expected)
+            with sqlite3.connect(store.path) as db:
+                db.execute("UPDATE result_projection SET evidence_digest='bad'")
+            with self.assertRaisesRegex(ValueError,"Corrupt"):
+                store.advance(SEASON,rows,end,compact=True)
+            with self.assertRaisesRegex(ValueError,"Corrupt"):
+                IncrementalChampionshipStore(d).audit(SEASON.id)
+
+    def test_restart_audits_full_evidence(self):
+        rows=quotes()
+        with TemporaryDirectory() as d:
+            store=IncrementalChampionshipStore(d)
+            end=START+STEP*2
+            store.advance(SEASON,rows,end,compact=True)
+            with sqlite3.connect(store.path) as db:
+                db.execute("UPDATE intervals SET payload=? WHERE at=?",(b"invalid",START.isoformat(timespec="microseconds")))
+            with self.assertRaises(Exception):
+                IncrementalChampionshipStore(d).advance(SEASON,rows,end,compact=True)

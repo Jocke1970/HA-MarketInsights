@@ -32,6 +32,7 @@ def unpack(payload,digest):
 class IncrementalChampionshipStore:
     def __init__(self,directory):
         self.path=Path(directory)/"championship_state.sqlite3"
+        self._audited=set()
         self.path.parent.mkdir(parents=True,exist_ok=True)
         with closing(sqlite3.connect(self.path)) as db,db:
             if db.execute("PRAGMA user_version").fetchone()[0] not in (0,SCHEMA):
@@ -40,7 +41,44 @@ class IncrementalChampionshipStore:
             db.execute("CREATE TABLE IF NOT EXISTS intervals (season TEXT NOT NULL, at TEXT NOT NULL, payload BLOB NOT NULL, digest TEXT NOT NULL, PRIMARY KEY(season,at))")
             db.execute("CREATE TABLE IF NOT EXISTS terminal (season TEXT PRIMARY KEY, receipt_digest TEXT NOT NULL, payload BLOB NOT NULL, digest TEXT NOT NULL)")
             db.execute("CREATE TABLE IF NOT EXISTS period_archive (season TEXT NOT NULL, kind TEXT NOT NULL, start TEXT NOT NULL, end TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(season,kind,start,end))")
+            db.execute("CREATE TABLE IF NOT EXISTS result_projection (season TEXT NOT NULL, at TEXT NOT NULL, payload BLOB NOT NULL, digest TEXT NOT NULL, evidence_digest TEXT NOT NULL, PRIMARY KEY(season,at))")
             db.execute("PRAGMA user_version=1")
+
+    @staticmethod
+    def _projection(event):
+        return {"at":event["at"],"snapshots":event["snapshots"],
+                "executions":[t for t in event["executions"] if t["execution"]["status"]=="filled"]}
+
+    def _write_projection(self,db,season_id,event,evidence_digest):
+        payload,digest=pack(self._projection(event))
+        db.execute("INSERT INTO result_projection VALUES(?,?,?,?,?)",
+                   (season_id,event["at"],payload,digest,evidence_digest))
+
+    def _audit_projection(self,db,season_id):
+        """Check evidence and projection, migrate missing legacy projections only."""
+        for at,payload,digest,compact,compact_digest,linked in db.execute(
+            "SELECT i.at,i.payload,i.digest,p.payload,p.digest,p.evidence_digest "
+            "FROM intervals i LEFT JOIN result_projection p ON p.season=i.season AND p.at=i.at "
+            "WHERE i.season=? ORDER BY i.at",(season_id,)):
+            event=unpack(payload,digest)
+            if event["at"]!=at:
+                raise ValueError("Invalid championship evidence key")
+            if compact is None:
+                self._write_projection(db,season_id,event,digest)
+            elif linked!=digest or unpack(compact,compact_digest)!=self._projection(event):
+                raise ValueError("Corrupt championship result projection")
+        if db.execute("SELECT 1 FROM result_projection p LEFT JOIN intervals i "
+                      "ON i.season=p.season AND i.at=p.at WHERE p.season=? AND i.at IS NULL LIMIT 1",
+                      (season_id,)).fetchone():
+            raise ValueError("Orphan championship projection")
+
+    def audit(self,season_id):
+        """Full journal/projection audit; no strategy recalculation."""
+        with closing(sqlite3.connect(self.path)) as db,db:
+            db.execute("BEGIN IMMEDIATE")
+            self._audit_projection(db,season_id)
+        self._audited.add(season_id)
+
 
     def next_tick(self,season):
         with closing(sqlite3.connect(self.path)) as db:
@@ -73,7 +111,7 @@ class IncrementalChampionshipStore:
                 cursor=end
 
 
-    def advance(self,season,quotes,cutoff):
+    def advance(self,season,quotes,cutoff,*,compact=False):
         """Advance using a complete point-in-time input prefix, never rewrite evidence.
 
         This first stage reads the prefix to verify its integrity; strategy
@@ -106,6 +144,8 @@ class IncrementalChampionshipStore:
                 count=0
                 if db.execute("SELECT 1 FROM intervals WHERE season=? LIMIT 1",(season.id,)).fetchone():
                     raise ValueError("Orphan championship intervals")
+            if season.id not in self._audited or not compact:
+                self._audit_projection(db,season.id)
             cursor=count
             while state.next_tick<cutoff:
                 tick=state.next_tick
@@ -115,6 +155,7 @@ class IncrementalChampionshipStore:
                 event=state.step(ordered[begin:cursor])
                 payload,digest=pack(event)
                 db.execute("INSERT INTO intervals VALUES(?,?,?,?)",(season.id,iso(tick),payload,digest))
+                self._write_projection(db,season.id,event,digest)
             payload,digest=pack(state.dump())
             db.execute("INSERT INTO runs VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(season) DO UPDATE SET next_tick=excluded.next_tick,receipt_count=excluded.receipt_count,receipt_digest=excluded.receipt_digest,state=excluded.state,state_digest=excluded.state_digest",
                        (season.id,season.fingerprint,encode(season.rules()),iso(state.next_tick),cursor,
@@ -122,7 +163,17 @@ class IncrementalChampionshipStore:
             # Verify contiguous exact interval keys before producing standings.
             def steps():
                 expected=season.start.astimezone(timezone.utc)
-                for at,payload,digest in db.execute("SELECT at,payload,digest FROM intervals WHERE season=? ORDER BY at",(season.id,)):
+                if compact:
+                    # Read only result projections and linked journal digests;
+                    # full evidence is checked on first use/restart or explicit audit.
+                    rows=db.execute("SELECT i.at,p.payload,p.digest,i.digest,p.evidence_digest "
+                                    "FROM intervals i LEFT JOIN result_projection p "
+                                    "ON i.season=p.season AND i.at=p.at WHERE i.season=? ORDER BY i.at",(season.id,))
+                else:
+                    rows=db.execute("SELECT at,payload,digest,digest,digest FROM intervals WHERE season=? ORDER BY at",(season.id,))
+                for at,payload,digest,original,linked in rows:
+                    if payload is None or original!=linked:
+                        raise ValueError("Corrupt championship projection link")
                     event=unpack(payload,digest)
                     if at!=iso(expected) or event["at"]!=at or expected>=cutoff:
                         raise ValueError("Invalid championship interval sequence")
@@ -146,7 +197,8 @@ class IncrementalChampionshipStore:
                                (season.id,input_digest(ordered),payload,digest))
             report=state.report(cutoff,ordered,steps(),final_receipts)
             self._archive(db,season,report,cutoff)
-            return report
+        self._audited.add(season.id)
+        return report
 
     def evidence(self,season_id,at):
         """Return persisted interval evidence; provisional marks are excluded."""

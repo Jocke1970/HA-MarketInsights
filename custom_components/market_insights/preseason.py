@@ -48,7 +48,7 @@ def calculate(store,coins,now,watch_coins=(),persistent=None,*,analysis_only=Fal
         from .backtest import STEP
         cutoff=min(target,persistent.next_tick(run)+STEP*96)
         quotes=store.championship_input(universe,season.start-timedelta(minutes=7500),cutoff)
-        report=persistent.advance(run,quotes,cutoff)
+        report=persistent.advance(run,quotes,cutoff,compact=True)
         archived=persistent.archives(run.id)
     else:
         quotes=store.championship_input(universe,season.start-timedelta(minutes=7500),cutoff)
@@ -71,5 +71,6 @@ def calculate(store,coins,now,watch_coins=(),persistent=None,*,analysis_only=Fal
                        "target_as_of":iso(target),"archived_periods":len(archived),
                        "latest_archives":{kind:next((t for t in reversed(archived) if t["kind"]==kind),None)
                                           for kind in ("day","week","month","season")},
-                       "calculation_ms":round((perf_counter()-started)*1000,1)})
+                       "calculation_ms":round((perf_counter()-started)*1000,1),
+                       "history_mode":"compact_projection_full_input_audit"})
     return result
