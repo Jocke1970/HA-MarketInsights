@@ -29,4 +29,6 @@ async def async_register_frontend(hass):
     hass.http.register_view(CollectionDiagnosticsView())
     from .market_registry_api import MarketRegistryView
     hass.http.register_view(MarketRegistryView())
+    from .international_api import InternationalHistoryView
+    hass.http.register_view(InternationalHistoryView())
     hass.data[marker] = True

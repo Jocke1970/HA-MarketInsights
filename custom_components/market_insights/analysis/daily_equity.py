@@ -12,13 +12,21 @@ NY=ZoneInfo("America/New_York")
 MODEL="daily_equity_v1"
 MIN_BARS=50
 
-def assess_daily(history,now):
-    if now.utcoffset() is None or not isinstance(history,dict) or not valid_symbol(history.get("symbol")) or history.get("currency")!="USD" or history.get("timeframe")!="1d" or history.get("source")!="easy_stock":
+def assess_daily(history,now,*,listing=None):
+    if listing is None:
+        identity_ok=isinstance(history,dict) and valid_symbol(history.get("symbol")) and history.get("currency")=="USD"
+        currency,zone="USD",NY
+    else:
+        from ..market_registry import INTERNATIONAL_LISTINGS,MARKETS
+        identity_ok=(isinstance(history,dict) and INTERNATIONAL_LISTINGS.get(listing.provider_symbol)==listing
+                     and history.get("symbol")==listing.provider_symbol and history.get("currency")==listing.currency)
+        currency,zone=listing.currency,ZoneInfo(MARKETS[listing.market_id].timezone)
+    if now.utcoffset() is None or not identity_ok or history.get("timeframe")!="1d" or history.get("source")!="easy_stock":
         raise ValueError("Invalid daily equity input")
     points=history.get("points")
     if not isinstance(points,list) or len(points)>365:
         raise ValueError("Invalid daily points")
-    today=now.astimezone(NY).date()
+    today=now.astimezone(zone).date()
     dates=[]
     values=[]
     for row in points:
@@ -55,7 +63,7 @@ def assess_daily(history,now):
     if status=="ready":
         trend="bullish" if values[-1]>indicators["ema20"]>indicators["ema50"] else "bearish" if values[-1]<indicators["ema20"]<indicators["ema50"] else "mixed"
     return {"model_version":MODEL,"symbol":history["symbol"],"source":history["source"],
-            "currency":"USD","timeframe":"1d","status":status,"observations":len(values),
+            "currency":currency,"timeframe":"1d","status":status,"observations":len(values),
             "required_observations":MIN_BARS,"ema200_ready":len(values)>=200,
             "first_date":dates[0].isoformat() if dates else None,
             "last_date":dates[-1].isoformat() if dates else None,"age_calendar_days":age,

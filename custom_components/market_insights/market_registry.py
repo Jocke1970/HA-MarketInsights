@@ -2,7 +2,7 @@
 
 No provider requests, calendar inference, new collectors or quote-ID migration.
 """
-from dataclasses import dataclass,asdict
+from dataclasses import dataclass,asdict,replace
 from types import MappingProxyType
 from zoneinfo import ZoneInfo
 from .const import COINS,CONF_COINS,CONF_TWELVE_KEY,TWELVE_SYMBOLS
@@ -61,6 +61,7 @@ CAPABILITIES=MappingProxyType({k:v for k,v in (
     ("yahoo_index",Capability("yahoo_finance",True,"provider_15m_bars","not_collected","not_collected","provider_observation","symbol_currency_type_exchange")),
     ("easy_stock_equity_daily",Capability("easy_stock",True,"not_collected","local_cache","not_collected","ha_state_update","symbol_currency_exchange_type_unverified")),
     ("easy_stock_commodity",Capability("easy_stock",True,"local_ha_snapshots","not_collected","not_collected","ha_state_update","symbol_currency_type_unverified")),
+    ("international_equity",Capability("easy_stock",True,"local_ha_snapshots","local_cache","not_collected","ha_state_update","symbol_currency_exchange_type_unverified")),
     ("future_equity",Capability("easy_stock",False,"not_collected","not_collected","not_collected","unavailable","unverified",False)),
 )})
 
@@ -121,6 +122,15 @@ INTERNATIONAL_CANDIDATES=tuple(Listing("equity:"+mic+":"+symbol,symbol,name,"equ
         ("JP","XTKS","JPY","6758","Sony Group","6758.T"),
     ))
 
+INTERNATIONAL_LISTINGS=MappingProxyType({c.provider_symbol:replace(c,capability="international_equity",candidate_only=False)
+                                       for c in INTERNATIONAL_CANDIDATES})
+
+def enabled_international(options):
+    selected=options.get("international_symbols",[])
+    if not isinstance(selected,list) or any(not isinstance(s,str) or s not in INTERNATIONAL_LISTINGS for s in selected):
+        raise ValueError("Invalid international symbol selection")
+    return [INTERNATIONAL_LISTINGS[s] for s in dict.fromkeys(selected)] if options.get("international_enabled",False) is True else []
+
 def session_metadata(market_id,source,*,provider_state=None,market_open=None,source_ok=False):
     """Separate trading schedule evidence from source data freshness."""
     market=MARKETS[market_id]
@@ -176,8 +186,11 @@ def registry_snapshot(options):
         add(index_listing(symbol,index_source if index_source in ("easy_stock","yahoo") else "easy_stock"),symbol in enabled_indices)
     for symbol in COMMODITIES:
         add(commodity_listing(symbol),symbol in enabled_commodities)
-    for listing in INTERNATIONAL_CANDIDATES:
-        add(listing,False,role="future_candidate")
+    enabled_global={l.provider_symbol for l in enabled_international(options)}
+    for candidate in INTERNATIONAL_CANDIDATES:
+        listing=INTERNATIONAL_LISTINGS[candidate.provider_symbol]
+        enabled=listing.provider_symbol in enabled_global
+        add(listing if enabled else candidate,enabled,role="monitoring" if enabled else "future_candidate")
     markets=[]
     for market in MARKETS.values():
         members=[r for r in rows if r["market_id"]==market.id]

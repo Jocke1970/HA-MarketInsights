@@ -48,7 +48,9 @@
           "stock_discovery_enabled": "Enable experimental Stock Discovery (extra Twelve Data calls)",
           "equity_mode": "Stock analysis source mode",
           "commodities_enabled": "Enable Commodities (Easy Stock futures entities)",
-          "commodity_symbols": "Commodity futures"
+          "commodity_symbols": "Commodity futures",
+          "international_enabled": "Enable international equities (local Easy Stock)",
+          "international_symbols": "International stock listings"
         }
       }
     },

@@ -35,6 +35,14 @@ async def async_setup_entry(hass, entry, async_add_entities):
         if commodities.symbols:
             async_add_entities([CommoditySensor(commodities,entry.entry_id,s) for s in commodities.symbols],update_before_add=False)
             await commodities.async_refresh()
+    from .market_registry import enabled_international
+    from .international_coordinator import InternationalCoordinator
+    listings=enabled_international(entry.options)
+    if listings:
+        international=InternationalCoordinator(hass,entry,listings)
+        coordinator.international=international
+        async_add_entities([InternationalEquitySensor(international,entry.entry_id,l) for l in listings],update_before_add=False)
+        await international.async_refresh()
     from .stock_watchlist import active_symbols
     if entry.options.get(CONF_TWELVE_KEY, "").strip() and active_symbols(entry.options):
         from .coordinator import TwelveCoordinator
@@ -262,4 +270,37 @@ class CommoditySensor(CoordinatorEntity,SensorEntity):
             attrs.update({k:v for k,v in self.record.items() if k!="price"})
         attrs.update(metadata(commodity_listing(self.symbol),provider_state=attrs.get("market_state"),
                               source_ok=self.available and attrs["provider_status"]=="ok"))
+        return attrs
+
+class InternationalEquitySensor(CoordinatorEntity,SensorEntity):
+    _attr_has_entity_name=True
+    _attr_state_class=SensorStateClass.MEASUREMENT
+    _attr_device_class=SensorDeviceClass.MONETARY
+    def __init__(self,coordinator,entry_id,listing):
+        super().__init__(coordinator)
+        self.listing=listing
+        self._attr_name=listing.name+" price"
+        self._attr_unique_id=entry_id+"_international_"+listing.instrument_id
+        self._attr_native_unit_of_measurement=listing.currency
+        self._attr_device_info={"identifiers":{(DOMAIN,entry_id)},"name":"MarketInsights"}
+    @property
+    def record(self):
+        return (self.coordinator.data or {}).get(self.listing.provider_symbol,{})
+    @property
+    def available(self):
+        return super().available and self.record.get("quote") is not None
+    @property
+    def native_value(self):
+        return self.record["quote"]["price"] if self.record.get("quote") else None
+    @property
+    def extra_state_attributes(self):
+        l=self.listing
+        q=self.record.get("quote") or {}
+        attrs={"instrument_id":l.instrument_id,"symbol":l.symbol,"provider_symbol":l.provider_symbol,
+               "instrument_name":l.name,"source":"easy_stock","interval_minutes":15,
+               "equity_mode":"international_daily","international_equity":True,
+               "provider_status":self.record.get("status","waiting"),
+               "daily_analysis":self.record.get("daily_analysis"),"watch_only":False}
+        attrs.update({k:v for k,v in q.items() if k not in ("price","symbol")})
+        attrs.update(metadata(l,provider_state=q.get("market_state"),source_ok=self.available and q.get("session_fresh",False)))
         return attrs
