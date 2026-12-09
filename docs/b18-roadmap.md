@@ -40,3 +40,6 @@ Browser-local Auto/Manual/All market focus, grouped by explicit market identity,
 
 ## H implementation
 Experimental versioned attention model with daily and US sampled profiles; absolute movement, momentum, close breakout and volatility. Volume and relative strength unavailable explicitly (70% weight coverage). Separate profile ordering with hysteresis and browser-local opt-out; no additional provider calls, signals or Championship changes. HA calibration/verification pending.
+
+## I implementation (backend)
+Read-only bounded equity history from committed projections, sealed terminal included, missing marks null, exact decimal values and shared calendar axis. Existing report statistics extended without changing frozen strategy sources. Full-year chart paging remains future work; official remains locked.

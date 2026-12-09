@@ -61,7 +61,8 @@ def calculate(store,coins,now,watch_coins=(),persistent=None,*,analysis_only=Fal
             tables[kind]=plain(asdict(table))
     stats={r.strategy:{"equity":plain(r.final.equity),"return_pct":plain(r.final.return_pct),
                        "trades":r.trade_count if run is not None else len(r.trades),"fees":plain(r.final.fees_paid),
-                       "max_drawdown_pct":plain(r.max_drawdown_pct),"coverage":plain(r.valuation_coverage)}
+                       "max_drawdown_pct":plain(r.max_drawdown_pct),"coverage":plain(r.valuation_coverage),
+                       "win_rate_pct":plain(r.win_rate_pct),"pending":r.pending_at_end,"expired":r.expired}
            for r in report.results}
     result={"status":phase,"season":season.id,"as_of":iso(cutoff),"mode":"recorded_replay",
             "analysis":analysis,"official_enabled":False,"quote_count":quote_count,"standings":tables.get("season",{}).get("standings",[]),

@@ -31,4 +31,6 @@ async def async_register_frontend(hass):
     hass.http.register_view(MarketRegistryView())
     from .international_api import InternationalHistoryView
     hass.http.register_view(InternationalHistoryView())
+    from .championship_curve_api import ChampionshipCurveView
+    hass.http.register_view(ChampionshipCurveView())
     hass.data[marker] = True
