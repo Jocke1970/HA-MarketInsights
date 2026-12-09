@@ -1,6 +1,7 @@
 """Read-only recorded-data preseason replay, never executes real orders."""
 from datetime import datetime, timedelta, timezone
-from dataclasses import asdict
+from dataclasses import asdict,replace
+from time import perf_counter
 from decimal import Decimal
 from .championship import seasons, standings, status
 from .backtest import replay
@@ -19,7 +20,8 @@ def plain(obj):
         return [plain(v) for v in obj]
     return obj
 
-def calculate(store,coins,now,watch_coins=()):
+def calculate(store,coins,now,watch_coins=(),persistent=None,*,analysis_only=False):
+    started=perf_counter()
     universe=tuple(sorted((f"crypto:{c}","coingecko") for c in coins))
     season,_=seasons(universe)
     analysis={}
@@ -29,15 +31,28 @@ def calculate(store,coins,now,watch_coins=()):
         series=build_series(history,now)
         first=signals[0]
         analysis[instrument]={"status":__import__('json').loads(first.evidence_json)['assessment']['status'],"market_score":first.market_score,"risk_score":first.risk_score,"observations":first.observations,"required_observations":96,"indicators":plain(asdict(analyze(series))),"quality":window_quality(history,now),"currency":"SEK","timeframe":"15m","signal_at":first.bucket_end,"signals":[{"strategy":s.strategy,"action":str(s.action),"reason":s.reason} for s in signals if (instrument,source) in universe or s.strategy in ("combined","rsi","macd","momentum","trend")],"watch_only":(instrument,source) not in universe}
+    if analysis_only:
+        return {"status":"storage_error","season":season.id,"standings":[],"analysis":analysis,
+                "mode":"persistent_preseason","official_enabled":False}
     phase=status(season,now)
     cutoff=min(now,season.end).astimezone(timezone.utc)
     cutoff=cutoff.replace(minute=cutoff.minute//15*15,second=0,microsecond=0)
     if cutoff<=season.start:
         return {"status":"scheduled","season":season.id,"standings":[],"as_of":iso(cutoff),"analysis":analysis,"mode":"recorded_replay","official_enabled":False}
-    quotes=[]
-    for instrument,source in universe:
-        quotes.extend(store.history_as_of(instrument,"SEK",source,season.start-timedelta(minutes=7500),cutoff))
-    report=replay(quotes,season.start,cutoff,universe,season.policy)
+    target=cutoff
+    run=None
+    archived=[]
+    if persistent is not None:
+        # A changed preseason universe starts a separate provisional run.
+        run=replace(season,id=season.id+"_"+season.fingerprint)
+        from .backtest import STEP
+        cutoff=min(target,persistent.next_tick(run)+STEP*96)
+        quotes=store.championship_input(universe,season.start-timedelta(minutes=7500),cutoff)
+        report=persistent.advance(run,quotes,cutoff)
+        archived=persistent.archives(run.id)
+    else:
+        quotes=store.championship_input(universe,season.start-timedelta(minutes=7500),cutoff)
+        report=replay(quotes,season.start,cutoff,universe,season.policy)
     tables={}
     for kind in ("day","week","month","season"):
         table=standings(season,report,kind,cutoff)
@@ -47,6 +62,14 @@ def calculate(store,coins,now,watch_coins=()):
                        "trades":len(r.trades),"fees":plain(r.final.fees_paid),
                        "max_drawdown_pct":plain(r.max_drawdown_pct),"coverage":plain(r.valuation_coverage)}
            for r in report.results}
-    return {"status":phase,"season":season.id,"as_of":iso(cutoff),"mode":"recorded_replay",
+    result={"status":phase,"season":season.id,"as_of":iso(cutoff),"mode":"recorded_replay",
             "analysis":analysis,"official_enabled":False,"quote_count":len(quotes),"standings":tables.get("season",{}).get("standings",[]),
             "tables":tables,"strategies":stats,"input_digest":report.input_digest}
+    if run is not None:
+        result.update({"mode":"persistent_preseason","run_id":run.id,
+                       "status":"catching_up" if cutoff<target else phase,
+                       "target_as_of":iso(target),"archived_periods":len(archived),
+                       "latest_archives":{kind:next((t for t in reversed(archived) if t["kind"]==kind),None)
+                                          for kind in ("day","week","month","season")},
+                       "calculation_ms":round((perf_counter()-started)*1000,1)})
+    return result

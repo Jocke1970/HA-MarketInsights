@@ -51,6 +51,7 @@ class MarketCoordinator(DataUpdateCoordinator):
         self.last_received = None
         self.inserted = 0
         self.preseason = {"status":"waiting"}
+        self.championship_state = None
         super().__init__(hass, _LOGGER, name=DOMAIN, config_entry=entry,
                          update_interval=timedelta(minutes=entry.options.get(CONF_INTERVAL, DEFAULT_INTERVAL)))
 
@@ -64,6 +65,12 @@ class MarketCoordinator(DataUpdateCoordinator):
                                           {"coins":list(self.all_coins),"interval_seconds":self.update_interval.total_seconds()})
         except Exception:
             _LOGGER.exception("Collection diagnostics unavailable; collection continues")
+        try:
+            from .championship_state import IncrementalChampionshipStore
+            self.championship_state = await self.hass.async_add_executor_job(
+                IncrementalChampionshipStore,self.hass.config.path(DOMAIN))
+        except Exception:
+            _LOGGER.exception("Persistent preseason storage unavailable; quotes remain available")
         if self.stock_discovery:
             from homeassistant.helpers.storage import Store
             self.stock_discovery.persistence=Store(self.hass,1,"market_insights.stock_discovery")
@@ -103,10 +110,18 @@ class MarketCoordinator(DataUpdateCoordinator):
             stage="post_collection"
             from .preseason import calculate
             try:
-                self.preseason = await self.hass.async_add_executor_job(calculate, self.store, self.coins, self.last_received, tuple(self.watchlist))
+                if self.championship_state is None:
+                    raise RuntimeError("Persistent preseason storage unavailable")
+                self.preseason = await self.hass.async_add_executor_job(calculate, self.store, self.coins,
+                    self.last_received, tuple(self.watchlist),self.championship_state)
             except Exception:
                 _LOGGER.exception("Preseason replay failed; quote collection remains available")
-                self.preseason = {"status":"error"}
+                from functools import partial
+                try:
+                    self.preseason = await self.hass.async_add_executor_job(partial(calculate,self.store,
+                        self.coins,self.last_received,tuple(self.watchlist),analysis_only=True))
+                except Exception:
+                    self.preseason = {"status":"error","official_enabled":False}
             if self.icon_task is None or self.icon_task.done():
                 self.icon_task = self.entry.async_create_background_task(self.hass,self.icons.ensure(self.hass,self.all_coins),"market_insights_icon_cache")
             if self.entry.options.get("discovery_enabled",True) and (self.discovery_task is None or self.discovery_task.done()):

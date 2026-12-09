@@ -53,3 +53,15 @@ class QuoteStore:
         with closing(sqlite3.connect(self.path)) as db:
             rows = db.execute("SELECT observed, received, price FROM quotes WHERE instrument=? AND currency=? AND source=? AND observed>=? AND observed<? AND received<=? ORDER BY observed", (instrument,currency,source,utc_iso(start),utc_iso(as_of),utc_iso(as_of))).fetchall()
         return [Quote(instrument,currency,Decimal(price),datetime.fromisoformat(observed),datetime.fromisoformat(received),source) for observed,received,price in rows]
+
+    def championship_input(self,universe,start,cutoff):
+        """One consistent read snapshot for the full input-prefix audit."""
+        quotes=[]
+        with closing(sqlite3.connect(self.path)) as db,db:
+            db.execute("BEGIN")
+            for instrument,source in universe:
+                rows=db.execute("SELECT observed,received,price FROM quotes WHERE instrument=? AND currency='SEK' AND source=? AND observed>=? AND observed<? AND received<=? ORDER BY observed",
+                                (instrument,source,utc_iso(start),utc_iso(cutoff),utc_iso(cutoff)))
+                quotes.extend(Quote(instrument,"SEK",Decimal(price),datetime.fromisoformat(observed),
+                                    datetime.fromisoformat(received),source) for observed,received,price in rows)
+        return quotes

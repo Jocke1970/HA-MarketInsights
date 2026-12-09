@@ -1,15 +1,18 @@
 """Atomic incremental preseason checkpoint and immutable interval evidence.
 
-Experimental engine; deliberately not wired to live HA or the official season.
+Preseason only; official season remains disabled.
 """
 from contextlib import closing
-from datetime import datetime,timezone
+from datetime import datetime,timezone,timedelta
+from dataclasses import asdict
+from copy import deepcopy
 from hashlib import sha256
 from pathlib import Path
 import json
 import sqlite3
 import zlib
 from .championship_store import encode
+from .championship import period,completed_standings
 from .portfolio import iso
 from .backtest import STEP
 from .championship_incremental import ReplayState,ordered_input,input_digest
@@ -35,7 +38,40 @@ class IncrementalChampionshipStore:
                 raise RuntimeError("Unsupported incremental championship schema")
             db.execute("CREATE TABLE IF NOT EXISTS runs (season TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, rules TEXT NOT NULL, next_tick TEXT NOT NULL, receipt_count INTEGER NOT NULL, receipt_digest TEXT NOT NULL, state BLOB NOT NULL, state_digest TEXT NOT NULL)")
             db.execute("CREATE TABLE IF NOT EXISTS intervals (season TEXT NOT NULL, at TEXT NOT NULL, payload BLOB NOT NULL, digest TEXT NOT NULL, PRIMARY KEY(season,at))")
+            db.execute("CREATE TABLE IF NOT EXISTS terminal (season TEXT PRIMARY KEY, receipt_digest TEXT NOT NULL, payload BLOB NOT NULL, digest TEXT NOT NULL)")
+            db.execute("CREATE TABLE IF NOT EXISTS period_archive (season TEXT NOT NULL, kind TEXT NOT NULL, start TEXT NOT NULL, end TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(season,kind,start,end))")
             db.execute("PRAGMA user_version=1")
+
+    def next_tick(self,season):
+        with closing(sqlite3.connect(self.path)) as db:
+            row=db.execute("SELECT fingerprint,next_tick FROM runs WHERE season=?",(season.id,)).fetchone()
+            if row:
+                if row[0]!=season.fingerprint:
+                    raise ValueError("Season rules are locked")
+                return datetime.fromisoformat(row[1])
+            return season.start.astimezone(timezone.utc)
+
+    def archives(self,season_id):
+        with closing(sqlite3.connect(self.path)) as db:
+            return [json.loads(row[0]) for row in db.execute(
+                "SELECT payload FROM period_archive WHERE season=? ORDER BY end,kind",(season_id,))]
+
+    def _archive(self,db,season,report,cutoff):
+        # Only committed boundaries, except the sealed final season boundary.
+        for kind in ("day","week","month","season"):
+            row=db.execute("SELECT MAX(end) FROM period_archive WHERE season=? AND kind=?",
+                           (season.id,kind)).fetchone()
+            cursor=datetime.fromisoformat(row[0]) if row[0] else season.start
+            while cursor<season.end:
+                w=period(season,kind,cursor)
+                end=w.end.astimezone(timezone.utc)
+                if end>cutoff or (end==cutoff and cutoff!=season.end):
+                    break
+                table=completed_standings(season,report,kind,end)
+                db.execute("INSERT INTO period_archive VALUES(?,?,?,?,?)",
+                           (season.id,kind,table.start,table.end,encode(asdict(table))))
+                cursor=end
+
 
     def advance(self,season,quotes,cutoff):
         """Advance using a complete point-in-time input prefix, never rewrite evidence.
@@ -94,10 +130,31 @@ class IncrementalChampionshipStore:
                     yield event
                 if expected!=cutoff:
                     raise ValueError("Missing championship intervals")
-            return state.report(cutoff,ordered,steps(),ordered[cursor:])
+            final_receipts=ordered[cursor:]
+            sealed=db.execute("SELECT receipt_digest,payload,digest FROM terminal WHERE season=?",
+                              (season.id,)).fetchone()
+            if sealed and (cutoff!=season.end or sealed[0]!=input_digest(ordered)):
+                raise ValueError("Sealed season receipt prefix changed")
+            if cutoff==season.end:
+                event=deepcopy(state).step(final_receipts,preview=True)
+                payload,digest=pack(event)
+                if sealed:
+                    if unpack(sealed[1],sealed[2])!=unpack(payload,digest):
+                        raise ValueError("Sealed season valuation changed")
+                else:
+                    db.execute("INSERT INTO terminal VALUES(?,?,?,?)",
+                               (season.id,input_digest(ordered),payload,digest))
+            report=state.report(cutoff,ordered,steps(),final_receipts)
+            self._archive(db,season,report,cutoff)
+            return report
 
     def evidence(self,season_id,at):
         """Return persisted interval evidence; provisional marks are excluded."""
         with closing(sqlite3.connect(self.path)) as db:
             row=db.execute("SELECT payload,digest FROM intervals WHERE season=? AND at=?",(season_id,iso(at))).fetchone()
+            if not row:
+                row=db.execute("SELECT payload,digest FROM terminal WHERE season=?",(season_id,)).fetchone()
+                if row:
+                    event=unpack(*row)
+                    return event if event["at"]==iso(at) else None
             return unpack(*row) if row else None

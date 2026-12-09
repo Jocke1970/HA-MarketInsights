@@ -44,7 +44,10 @@ class IncrementalTests(unittest.TestCase):
                 for kind in ("day","week","month","season"):
                     self.assertEqual(standings(SEASON,actual,kind,end),standings(SEASON,expected,kind,end))
                 self.assertEqual(store.advance(SEASON,list(reversed(rows)),end),actual)
-                self.assertIsNone(store.evidence(SEASON.id,end))
+                if end<SEASON.end:
+                    self.assertIsNone(store.evidence(SEASON.id,end))
+                else:
+                    self.assertEqual(store.evidence(SEASON.id,end)["decisions"],[])
             self.assertTrue(any(r.trades for r in actual.results))
             self.assertTrue(any(s.equity is None for r in actual.results for s in r.snapshots))
             evidence=store.evidence(SEASON.id,START)
@@ -112,3 +115,43 @@ class IncrementalTests(unittest.TestCase):
                     db.execute("UPDATE "+table+" SET "+column+"='bad'")
                 with self.assertRaisesRegex(ValueError,"Corrupt"):
                     store.advance(SEASON,[],START+STEP*2)
+
+    def test_archive_boundary_and_seal(self):
+        from custom_components.market_insights.championship import completed_standings
+        season=replace(SEASON,end=START+timedelta(days=2))
+        boundary=START+timedelta(days=1)
+        with TemporaryDirectory() as d:
+            store=IncrementalChampionshipStore(d)
+            store.advance(season,[],boundary)
+            self.assertEqual(store.archives(season.id),[])
+            report=store.advance(season,[],boundary+STEP)
+            saved=store.archives(season.id)
+            self.assertEqual({t["kind"] for t in saved},{"day","week"})
+            from custom_components.market_insights.championship_store import encode
+            from dataclasses import asdict
+            import json
+            expected=json.loads(encode(asdict(completed_standings(season,report,"day",boundary))))
+            self.assertIn(expected,saved)
+            final=store.advance(season,[],season.end)
+            self.assertEqual(final,replay([],START,season.end,UNIVERSE))
+            archived=store.archives(season.id)
+            self.assertEqual(len([t for t in archived if t["kind"]=="day"]),2)
+            self.assertEqual(len([t for t in archived if t["kind"]=="season"]),1)
+            self.assertEqual(store.advance(season,[],season.end),final)
+            self.assertEqual(store.archives(season.id),archived)
+            self.assertIsNotNone(store.evidence(season.id,season.end))
+            late=Quote(UNIVERSE[0][0],"SEK",Decimal(100),season.end-timedelta(seconds=1),season.end,UNIVERSE[0][1])
+            with self.assertRaisesRegex(ValueError,"Sealed"):
+                store.advance(season,[late],season.end)
+
+    def test_archive_transaction_failure_rolls_back(self):
+        season=replace(SEASON,end=START+STEP*2)
+        with TemporaryDirectory() as d:
+            store=IncrementalChampionshipStore(d)
+            store.advance(season,[],START+STEP)
+            with patch.object(store,"_archive",side_effect=RuntimeError("archive failed")):
+                with self.assertRaisesRegex(RuntimeError,"archive failed"):
+                    store.advance(season,[],season.end)
+            self.assertIsNone(store.evidence(season.id,season.end))
+            self.assertEqual(store.next_tick(season),START+STEP)
+            self.assertEqual(store.archives(season.id),[])

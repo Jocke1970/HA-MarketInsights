@@ -372,7 +372,7 @@ class MarketInsightsCard extends HTMLElement {
   }
   championshipWorkspace(){
     const s=this.preseason(),a=s?.attributes||{};
-    return '<div class="panel"><div class="eyebrow">STRATEGY CHAMPIONSHIP · PRESEASON</div><div class="ranges">'+["day","week","month","season"].map(t=>'<button data-champ="'+t+'" class="'+(t===this.champPeriod?"active":"")+'">'+t.toUpperCase()+'</button>').join("")+'</div>'+this.championship()+'<div class="muted" style="margin-top:12px">Virtual trading · Recorded replay · Official season disabled</div></div>';
+    return '<div class="panel"><div class="eyebrow">STRATEGY CHAMPIONSHIP · PRESEASON</div><div class="ranges">'+["day","week","month","season"].map(t=>'<button data-champ="'+t+'" class="'+(t===this.champPeriod?"active":"")+'">'+t.toUpperCase()+'</button>').join("")+'</div>'+this.championship()+'<div class="muted" style="margin-top:12px">Virtual trading · '+MI_ESC(a.mode==="persistent_preseason"?"Persistent preseason":"Recorded replay")+' · Official season disabled'+(s?.state==="catching_up"?" · Catching up to "+MI_ESC(this.localTime(a.target_as_of)):"")+'</div></div>';
   }
   async loadDiscovery(){
     if(this.discoveryBusy)return;

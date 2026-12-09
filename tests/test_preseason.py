@@ -37,3 +37,34 @@ class PreseasonTests(unittest.TestCase):
             self.assertEqual([s["strategy"] for s in watched["analysis"]["crypto:polyhedra-network"]["signals"]],["combined","rsi","macd","momentum","trend"])
             for key in ("input_digest","quote_count","tables","strategies","standings"):
                 self.assertEqual(baseline[key],watched[key])
+
+    def test_persistent_runtime_and_catchup(self):
+        from custom_components.market_insights.championship_state import IncrementalChampionshipStore
+        start=datetime(2026,12,5,23,tzinfo=timezone.utc)
+        now=start+timedelta(days=1,minutes=15)
+        with TemporaryDirectory() as d:
+            store=QuoteStore(d)
+            state=IncrementalChampionshipStore(d)
+            first=calculate(store,["bitcoin"],now,persistent=state)
+            self.assertEqual(first["status"],"catching_up")
+            self.assertEqual(first["as_of"],(start+timedelta(days=1)).isoformat(timespec="microseconds"))
+            second=calculate(store,["bitcoin"],now,persistent=IncrementalChampionshipStore(d))
+            ref=calculate(store,["bitcoin"],now)
+            self.assertEqual(second["status"],"active")
+            self.assertFalse(second["official_enabled"])
+            for key in ("input_digest","quote_count","tables","strategies","standings"):
+                self.assertEqual(second[key],ref[key])
+            self.assertEqual(second["archived_periods"],2)
+            watched=calculate(store,["bitcoin"],now,["ethereum"],state)
+            self.assertEqual(watched["run_id"],second["run_id"])
+            different=calculate(store,["ethereum"],now,persistent=state)
+            self.assertNotEqual(different["run_id"],second["run_id"])
+            self.assertEqual(len(state.archives(second["run_id"])),2)
+
+    def test_analysis_only_no_leaderboard(self):
+        with TemporaryDirectory() as d:
+            now=datetime(2026,12,9,tzinfo=timezone.utc)
+            result=calculate(QuoteStore(d),["bitcoin"],now,analysis_only=True)
+            self.assertEqual(result["status"],"storage_error")
+            self.assertEqual(result["standings"],[])
+            self.assertIn("crypto:bitcoin",result["analysis"])

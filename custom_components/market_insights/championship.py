@@ -119,6 +119,24 @@ def standings(season,report,kind,now):
     expected={s.id:s.version for s in STRATEGIES}
     if len(report.results)!=len(expected) or {r.strategy:r.strategy_version for r in report.results}!=expected:
         raise ValueError("Strategy field does not match rules")
+    return _rank_table(report,w,cutoff,w.complete and cutoff==w.end)
+
+def completed_standings(season,report,kind,end):
+    """Use the period immediately before an exact closing boundary."""
+    iso(end)
+    w=period(season,kind,end-timedelta(microseconds=1))
+    if w is None or end!=w.end or end>datetime.fromisoformat(report.end):
+        raise ValueError("Invalid completed period")
+    if (report.start!=iso(season.start) or report.universe!=season.universe
+        or report.policy!=season.policy or report.version!=REPLAY_VERSION
+        or datetime.fromisoformat(report.end)>season.end):
+        raise ValueError("Replay does not match season rules")
+    expected={s.id:s.version for s in STRATEGIES}
+    if len(report.results)!=len(expected) or {r.strategy:r.strategy_version for r in report.results}!=expected:
+        raise ValueError("Strategy field does not match rules")
+    return _rank_table(report,w,end,True)
+
+def _rank_table(report,w,cutoff,complete):
     rows=[]
     for r in report.results:
         points={s.at:s.equity for s in r.snapshots}
@@ -137,7 +155,7 @@ def standings(season,report,kind,now):
             ranked.append(Standing(r.strategy,rank,r.return_pct,r.equity,r.status))
             previous=r.return_pct
         rows=ranked
-    return Table(kind,iso(w.start),iso(w.end),iso(cutoff),w.complete and cutoff==w.end,comparable,tuple(rows))
+    return Table(w.kind,iso(w.start),iso(w.end),iso(cutoff),complete,comparable,tuple(rows))
 
 def podium(table):
     return tuple(r for r in table.standings if r.rank is not None and r.rank<=3) if table and table.complete and table.comparable else ()
