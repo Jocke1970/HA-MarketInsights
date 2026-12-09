@@ -371,8 +371,9 @@ class MarketInsightsCard extends HTMLElement {
     return groups.filter(([name,items])=>items.length).map(([name,items])=>'<div style="grid-column:1/-1" class="eyebrow">'+name+'</div>'+items.map(([id,d])=>this.compactSignalCard(id,d)).join("")).join("")||'<div class="muted">Inväntar analysdata.</div>';
   }
   championshipWorkspace(){
-    const s=this.preseason(),a=s?.attributes||{};
-    return '<div class="panel"><div class="eyebrow">STRATEGY CHAMPIONSHIP · PRESEASON</div><div class="ranges">'+["day","week","month","season"].map(t=>'<button data-champ="'+t+'" class="'+(t===this.champPeriod?"active":"")+'">'+t.toUpperCase()+'</button>').join("")+'</div>'+this.championship()+'<div class="muted" style="margin-top:12px">Virtual trading · '+MI_ESC(a.mode==="persistent_preseason"?"Persistent preseason":"Recorded replay")+' · Official season disabled'+(s?.state==="catching_up"?" · Catching up to "+MI_ESC(this.localTime(a.target_as_of)):"")+'</div></div>';
+    const s=this.preseason(),a=s?.attributes||{},r=a.official_readiness;
+    const ready=r?'<div class="muted" style="margin-top:8px">2027 · '+MI_ESC(r.activation)+' · '+MI_ESC(r.rules_valid?"Rules verified":"Rules validation failed")+' · '+MI_ESC(r.data_ready_now?"Data ready now":"Data not ready")+'<small class="rowmeta">'+MI_ESC(this.localTime(r.start))+' · '+MI_ESC((r.blockers||[]).join(" · "))+'</small></div>':"";
+    return '<div class="panel"><div class="eyebrow">STRATEGY CHAMPIONSHIP · PRESEASON</div><div class="ranges">'+["day","week","month","season"].map(t=>'<button data-champ="'+t+'" class="'+(t===this.champPeriod?"active":"")+'">'+t.toUpperCase()+'</button>').join("")+'</div>'+this.championship()+'<div class="muted" style="margin-top:12px">Virtual trading · '+MI_ESC(a.mode==="persistent_preseason"?"Persistent preseason":"Recorded replay")+' · Official season disabled'+(s?.state==="catching_up"?" · Catching up to "+MI_ESC(this.localTime(a.target_as_of)):"")+'</div>'+ready+'</div>';
   }
   async loadDiscovery(){
     if(this.discoveryBusy)return;

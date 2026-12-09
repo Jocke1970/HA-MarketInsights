@@ -52,6 +52,8 @@ class MarketCoordinator(DataUpdateCoordinator):
         self.inserted = 0
         self.preseason = {"status":"waiting"}
         self.championship_state = None
+        self.championship_candidate = None
+        self.championship_manifest_error = False
         super().__init__(hass, _LOGGER, name=DOMAIN, config_entry=entry,
                          update_interval=timedelta(minutes=entry.options.get(CONF_INTERVAL, DEFAULT_INTERVAL)))
 
@@ -71,6 +73,12 @@ class MarketCoordinator(DataUpdateCoordinator):
                 IncrementalChampionshipStore,self.hass.config.path(DOMAIN))
         except Exception:
             _LOGGER.exception("Persistent preseason storage unavailable; quotes remain available")
+        try:
+            from .championship_readiness import validate_candidate
+            self.championship_candidate = await self.hass.async_add_executor_job(validate_candidate)
+        except Exception:
+            self.championship_manifest_error = True
+            _LOGGER.exception("Championship 2027 rule candidate validation failed; official remains locked")
         if self.stock_discovery:
             from homeassistant.helpers.storage import Store
             self.stock_discovery.persistence=Store(self.hass,1,"market_insights.stock_discovery")
@@ -122,6 +130,12 @@ class MarketCoordinator(DataUpdateCoordinator):
                         self.coins,self.last_received,tuple(self.watchlist),analysis_only=True))
                 except Exception:
                     self.preseason = {"status":"error","official_enabled":False}
+            from .championship_readiness import readiness
+            self.preseason["official_readiness"]=readiness(
+                self.last_received,self.coins,self.update_interval.total_seconds()/60,
+                self.preseason.get("analysis"),candidate=self.championship_candidate,
+                manifest_error=self.championship_manifest_error,
+                storage_ready=self.championship_state is not None and self.preseason.get("status") not in ("error","storage_error"))
             if self.icon_task is None or self.icon_task.done():
                 self.icon_task = self.entry.async_create_background_task(self.hass,self.icons.ensure(self.hass,self.all_coins),"market_insights_icon_cache")
             if self.entry.options.get("discovery_enabled",True) and (self.discovery_task is None or self.discovery_task.done()):

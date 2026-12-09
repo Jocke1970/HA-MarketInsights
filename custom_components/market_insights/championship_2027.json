@@ -1,0 +1,101 @@
+{
+  "schema": 1,
+  "release_candidate": "2027.1.0",
+  "season": "season_2027",
+  "timezone": "Europe/Stockholm",
+  "start": "2027-01-01T00:00:00+01:00",
+  "end": "2028-01-01T00:00:00+01:00",
+  "currency": "SEK",
+  "universe": [
+    [
+      "crypto:bitcoin",
+      "coingecko"
+    ],
+    [
+      "crypto:cardano",
+      "coingecko"
+    ],
+    [
+      "crypto:ethereum",
+      "coingecko"
+    ],
+    [
+      "crypto:ripple",
+      "coingecko"
+    ],
+    [
+      "crypto:solana",
+      "coingecko"
+    ]
+  ],
+  "policy": {
+    "initial_cash": "10000",
+    "allocation_pct": "20",
+    "fee_bps": "10",
+    "spread_bps": "20",
+    "min_trade": "50"
+  },
+  "strategies": [
+    {
+      "id": "combined",
+      "version": "1.0.0"
+    },
+    {
+      "id": "rsi",
+      "version": "1.0.0"
+    },
+    {
+      "id": "macd",
+      "version": "1.0.0"
+    },
+    {
+      "id": "momentum",
+      "version": "1.0.0"
+    },
+    {
+      "id": "trend",
+      "version": "1.0.0"
+    },
+    {
+      "id": "buy_hold",
+      "version": "1.0.0"
+    },
+    {
+      "id": "random",
+      "version": "1.0.0"
+    },
+    {
+      "id": "cash_only",
+      "version": "1.0.0"
+    }
+  ],
+  "versions": {
+    "championship": "1.0.0",
+    "model": "1.0.0",
+    "portfolio": "1.0.0",
+    "replay": "1.0.0"
+  },
+  "data_policy": {
+    "interval_minutes": 15,
+    "contiguous_buckets": 96,
+    "history_buckets": 500,
+    "quote_max_age_minutes": 30,
+    "intent_ttl_minutes": 30,
+    "ranking": "period_return_competition_rank",
+    "simulation_only": true
+  },
+  "source_git_blobs": {
+    "analysis/signals.py": "f840d4b7a63196db689125ab95a4a365c3feea0b",
+    "analysis/assessment.py": "b1890d632dfba31eeeb3d98b43449d644dfe4cfc",
+    "analysis/series.py": "c61e7cd7398cc9b62de9965892aae3e3e064fabe",
+    "analysis/engine.py": "afc37fd4a7a19a562c35bb063e5ddc4655710b58",
+    "analysis/indicators.py": "da283c3bbf3113cb8dac30b9d6f97c4f92b2a408",
+    "portfolio.py": "f7de5abd4cdcdbb17783b413000f9651d76e9f5f",
+    "backtest.py": "50a5e62523b802b3236d530d3d3f8e5dea3caaa3",
+    "championship.py": "8236ed65e21a42968590efe42c1099aecb0280f0",
+    "championship_incremental.py": "4c8b61330438c73612e8b5caeb7811baa912c2d3",
+    "championship_summary.py": "4764c0ba0d91af886ecce391d78fde69c9212396",
+    "models.py": "3894032ee50fbf92b29b11444ec593ca2cbf6d0c",
+    "providers/coingecko.py": "fc1c7d784c5f13d127885ca3a56662a69a77745b"
+  }
+}

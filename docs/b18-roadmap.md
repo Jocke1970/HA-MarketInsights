@@ -23,3 +23,8 @@ J. CI Node24 migration, verify action versions.
 K. Docs/version bump, green CI, beta release, HA acceptance. No stable promotion until verified.
 
 Keep current polling budgets, quote ledgers and official competition rules intact unless deliberately versioned and tested. No unrequested production changes. 
+
+## Stage D acceptance gates
+- Candidate rule manifest and source hashes; five core crypto instruments, eight strategies; watchlist excluded.
+- Official runtime remains locked. Read-only readiness diagnostics and isolated non-official calendar rehearsal.
+- HA verification required: A restart cache, B diagnostic endpoint, C catch-up/delta/full audit and timing/storage, D manifest/readiness and exact year boundary. No activation before explicit approval. Stable 2027.1.0 and Championship remain higher priority than E–J.
