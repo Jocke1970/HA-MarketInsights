@@ -34,3 +34,6 @@ Versioned market registry, explicit market/expected listing identity and capabil
 
 ## F implementation
 Opt-in local Easy Stock international stocks, native currencies and exchange-local daily analysis, cache-only chart history. No extra MarketInsights provider calls or Championship changes. HA source validation pending; calendar and FX conversion deferred.
+
+## G implementation
+Browser-local Auto/Manual/All market focus, grouped by explicit market identity, stable ordering by fresh provider evidence, pinned and manually expanded sections retained, selected detail preserved. Unknown remains visible and distinct from closed. No authoritative calendar, lunch/holiday inference or countdowns; these remain future calendar work. No extra collection calls.

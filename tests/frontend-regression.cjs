@@ -123,3 +123,27 @@ assert.match(staleDiscovery,/data-discovery-add="AMD" disabled/);
 
 const intl="sensor.test_international_stock";c._hass.states[intl]=state(intl,2500,{instrument_id:"equity:XTKS:7203",international_equity:true,symbol:"7203",provider_symbol:"7203.T",unit_of_measurement:"JPY",source:"easy_stock",equity_mode:"international_daily",market_session_state:"closed",change_percent:1.5,daily_analysis:{currency:"JPY",status:"ready",indicators:{}}});
 assert.equal(c.entities().includes(intl),true);assert.equal(c.category(intl),"Stocks");assert.equal(c.displayUnit(intl),"JPY");assert.equal(c.displayValue(intl),2500);assert.equal(c.marketStatus(intl),"CLOSED (provider)");assert.equal(c.signalBadge(intl),"");assert.match(c.dailyTechnical(intl),/1D · JPY/);assert.equal(c.trendValue(intl),1.5);
+
+{
+const f=new Card(),now=Date.parse("2026-12-09T15:00:00Z");
+f.config={entities:["sensor.us","sensor.se","sensor.jp","sensor.crypto","sensor.de"]};
+const asset=(id,market,session,extra={})=>state(id,100,{instrument_id:"equity:"+market+":"+id,market_id:market,symbol:id,unit_of_measurement:"SEK",source:"easy_stock",received_at:new Date(now-60000).toISOString(),source_state_updated_at:new Date(now-60000).toISOString(),interval_minutes:15,provider_status:"ok",market_session_basis:"provider_reported",market_session_state:session,...extra});
+f._hass={states:{"sensor.us":asset("sensor.us","US","open"),"sensor.se":asset("sensor.se","SE","closed"),"sensor.jp":asset("sensor.jp","JP","closed"),"sensor.de":asset("sensor.de","DE","open",{received_at:new Date(now-3600000).toISOString()}),"sensor.crypto":state("sensor.crypto",100,{coin_id:"bitcoin",symbol:"BTC",unit_of_measurement:"SEK"})}};
+const groups=()=>f.marketGroups(f.visibleEntities(),now);
+assert.equal(groups()[0].key,"CRYPTO");assert.equal(groups()[1].key,"US");
+const get=k=>groups().find(g=>g.key===k);
+assert.equal(get("DE").status,"unknown");assert.equal(f.marketExpanded(get("DE")),true);
+assert.equal(f.marketExpanded(get("JP")),false);
+f.marketPins.add("JP");assert.equal(f.marketExpanded(get("JP")),true);
+f.marketManual.US=false;assert.equal(f.marketExpanded(get("US")),false);
+f.marketMode="all";assert.equal(f.marketExpanded(get("US")),true);
+f.marketMode="auto";delete f.marketManual.US;f.detailOpen=true;f.selected="sensor.se";
+assert.equal(f.marketExpanded(get("SE")),true);
+assert.equal(f.selected,"sensor.se");
+f._hass.states["sensor.us"].attributes.market_session_state="unknown";f._hass.states["sensor.us"].attributes.market_open=true;
+assert.equal(f.focusEvidence("sensor.us",now),"unknown");
+f._hass.states["sensor.jp"].attributes.source_state_updated_at=new Date(now-3600000).toISOString();
+assert.equal(f.focusEvidence("sensor.jp",now),"unknown");
+assert.match(f.marketFocus(f.visibleEntities(),f.selected),/MARKET FOCUS/);
+assert.match(f.marketFocus(f.visibleEntities(),f.selected),/unknown is not closed/);
+}
