@@ -33,27 +33,36 @@ class QuoteStore:
                 UPDATE receipt_meta SET mutation=mutation+1 WHERE id=1; END""")
             db.execute("""CREATE TRIGGER IF NOT EXISTS receipt_delete AFTER DELETE ON quotes BEGIN
                 UPDATE receipt_meta SET mutation=mutation+1 WHERE id=1; END""")
+            # REPLACE can delete an existing row without invoking a DELETE
+            # trigger (recursive_triggers may be off). Detect it explicitly.
+            db.execute("CREATE TABLE IF NOT EXISTS receipt_insert_guard (id INTEGER PRIMARY KEY CHECK(id=1), replaced INTEGER NOT NULL)")
+            db.execute("INSERT OR IGNORE INTO receipt_insert_guard VALUES(1,0)")
+            db.execute("""CREATE TRIGGER IF NOT EXISTS receipt_before_insert BEFORE INSERT ON quotes BEGIN
+                UPDATE receipt_insert_guard SET replaced=EXISTS(SELECT 1 FROM quotes WHERE
+                    instrument=NEW.instrument AND currency=NEW.currency AND source=NEW.source AND observed=NEW.observed) WHERE id=1; END""")
+            db.execute("""CREATE TRIGGER IF NOT EXISTS receipt_replace AFTER INSERT ON quotes BEGIN
+                UPDATE receipt_meta SET mutation=mutation+(SELECT replaced FROM receipt_insert_guard WHERE id=1) WHERE id=1;
+                UPDATE receipt_insert_guard SET replaced=0 WHERE id=1; END""")
             db.execute("PRAGMA user_version=1")
 
     def append(self, quotes):
         rows = [(q.instrument_id, q.currency, q.source, utc_iso(q.observed_at), utc_iso(q.received_at), str(q.price)) for q in quotes]
         with closing(sqlite3.connect(self.path)) as db, db:
-            before = db.total_changes
-            db.executemany("INSERT INTO quotes VALUES (?,?,?,?,?,?) ON CONFLICT(instrument,currency,source,observed) DO NOTHING", rows)
-            return db.total_changes - before
+            cursor=db.executemany("INSERT INTO quotes VALUES (?,?,?,?,?,?) ON CONFLICT(instrument,currency,source,observed) DO NOTHING", rows)
+            return cursor.rowcount
 
     def append_with_outcomes(self, quotes):
         """Same insert-only transaction, with exact per-observation write evidence."""
         outcomes=[]
         with closing(sqlite3.connect(self.path)) as db, db:
-            before=db.total_changes
+            inserted=0
             for q in quotes:
                 observed,received=utc_iso(q.observed_at),utc_iso(q.received_at)
                 cursor=db.execute("INSERT INTO quotes VALUES (?,?,?,?,?,?) ON CONFLICT(instrument,currency,source,observed) DO NOTHING",
                                   (q.instrument_id,q.currency,q.source,observed,received,str(q.price)))
                 outcomes.append({"instrument":q.instrument_id,"observed_at":observed,
                                  "received_at":received,"write":"inserted" if cursor.rowcount else "duplicate"})
-            inserted=db.total_changes-before
+                inserted+=cursor.rowcount
         return inserted,outcomes
 
     def history(self, instrument, currency, source, start, end):

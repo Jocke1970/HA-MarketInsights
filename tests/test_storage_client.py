@@ -32,3 +32,15 @@ class ClientTests(unittest.TestCase):
     def test_empty(self):
         with self.assertRaises(ProviderError):
             CoinGeckoClient("test",lambda request,timeout: io.BytesIO(b'{}')).fetch(["bitcoin"])
+
+class ReceiptStorageTests(unittest.TestCase):
+    def test_insert_counts_ignore_journal_trigger_side_effects(self):
+        now=datetime(2026,12,9,tzinfo=timezone.utc)
+        q=Quote("crypto:bitcoin","SEK",Decimal("10"),now,now,"coingecko")
+        with tempfile.TemporaryDirectory() as d:
+            store=QuoteStore(d)
+            self.assertEqual(store.append([q,q]),1)
+            q2=Quote(q.instrument_id,q.currency,q.price,now+timedelta(seconds=1),now+timedelta(seconds=1),q.source)
+            count,outcomes=store.append_with_outcomes([q,q2,q2])
+            self.assertEqual(count,1)
+            self.assertEqual([x["write"] for x in outcomes],["duplicate","inserted","duplicate"])

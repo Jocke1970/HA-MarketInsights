@@ -354,3 +354,32 @@ class IncrementalTests(unittest.TestCase):
             self.assertEqual(store.advance(SEASON,full,end),replay(full,START,end,UNIVERSE))
             store.advance_from_store(SEASON,ledger,end+STEP)
             self.assertEqual(store.last_receipt_mode,"full")
+
+    def test_cursor_replace_with_new_received_time_detected(self):
+        from custom_components.market_insights.storage import QuoteStore
+        with TemporaryDirectory() as d:
+            ledger=QuoteStore(d)
+            ledger.append(quotes())
+            store=IncrementalChampionshipStore(d)
+            end=START+STEP*2
+            store.advance_from_store(SEASON,ledger,end)
+            with sqlite3.connect(ledger.path) as db:
+                row=db.execute("SELECT instrument,currency,source,observed,received,price FROM quotes WHERE received<=? LIMIT 1",(START.isoformat(timespec="microseconds"),)).fetchone()
+                db.execute("INSERT OR REPLACE INTO quotes VALUES(?,?,?,?,?,?)",(*row[:4],end.isoformat(timespec="microseconds"),"999"))
+            with self.assertRaisesRegex(ValueError,"prefix changed"):
+                store.advance_from_store(SEASON,ledger,end+STEP)
+
+    def test_duplicate_insert_does_not_invalidate_cursor(self):
+        from custom_components.market_insights.storage import QuoteStore
+        with TemporaryDirectory() as d:
+            ledger=QuoteStore(d)
+            rows=quotes()
+            ledger.append(rows)
+            store=IncrementalChampionshipStore(d)
+            store.advance_from_store(SEASON,ledger,START+STEP)
+            self.assertEqual(ledger.append(rows),0)
+            count,outcomes=ledger.append_with_outcomes(rows)
+            self.assertEqual(count,0)
+            self.assertTrue(all(r["write"]=="duplicate" for r in outcomes))
+            store.advance_from_store(SEASON,ledger,START+STEP*2)
+            self.assertEqual(store.last_receipt_mode,"delta")
