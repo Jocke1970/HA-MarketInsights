@@ -2,7 +2,7 @@
 
 Home Assistant market monitoring and virtual portfolio research. No real orders or brokerage integration.
 
-Development: dev → beta → main. Target stable: 2027.1.0.
+Development: dev → beta → main. Target stable: 2027.1.0. See [b18 roadmap and runtime handover](docs/b18-roadmap.md).
 
 ## Installation
 

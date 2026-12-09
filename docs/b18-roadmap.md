@@ -1,0 +1,25 @@
+# b18 — Global Market Intelligence
+
+Baseline: 2026.12.0b17, dev/beta commit 4b5f9b5705ece47925df559e3231cb43e4f310fd. Main remains untouched. Follow dev → green CI → beta → runtime verification → main. Target stable 2027.1.0 by year end; official championship 2027-01-01 Europe/Stockholm, UTC internally. No real orders.
+
+## Runtime verification, 2026-12-09
+- b17 footer; Crypto 7/7, Stocks 4/4, Indices 9/9, Commodities 8/8; commodity native units and ticker visible. Charts initially one observation; long history and details unverified.
+- Stock Discovery 2026-12-08: ok, 8 attempts, 8 candidates, no errors, completed 2026-12-09 00:14:45 CET. AMD and INTC daily supplements ready, 251 observations through Dec 7, EMA200 ready. Six other candidates close momentum only. Restart restored attempts but discarded candidates (unavailable); expected current limitation.
+- Signals shows 95/96 buckets, one shared gap, contiguous 59/96, remaining 37 for all seven crypto. Root cause unverified. Stock intraday warmup 28/96. Do not interpolate or relax continuity.
+- Championship preseason table/ties and compact Signals visually verified. Technical Analysis detail layout, chart intervals and strategy click details still require testing. Official season disabled.
+- Branding corners improved; no source PNG modification.
+
+## Ordered work
+A. Persist Stock Discovery completed snapshot and partial scan progress, with schema validation, last successful results, timestamps and explicit stale/current status. Preserve reserve-before-request and fail-closed storage behavior; no retries of reserved symbols after restart; no extra provider requests. Test migration from old reservations, restart mid-scan and completed scan, storage errors, watched exclusions, freshness, and scan rollover. 
+B. Diagnose shared collection gaps using observed/received timestamps, polling failures, duplicate observations and restart evidence; no invented data. 
+C. Incremental persistent championship state, immutable evidence and receipts, deterministic equivalence with replay, crash-safe idempotency, exact period valuations, no lookahead; separate preseason/official. 
+D. Official season readiness: freeze versioned strategies, start capital, fees, spread, universe and calendar; verify Jan 1 2027 local boundary, restart and missing-data behavior. Do not enable until explicitly validated. C/D take precedence over new markets if schedule tight.
+E. General market registry (market/exchange identity, currency, timezone, session/calendar, reference index, source capability and opt-in). Unknown status distinct from closed. 
+F. Start USA, Sweden (XSTO/OMXS30), Germany (Xetra/DAX), Japan (Tokyo/Nikkei 225). Easy Stock/Yahoo local snapshots first for new markets, exact symbol and currency validation; no hardcoded USD/NASDAQ assumptions. Candidate examples INVE-B.ST, VOLV-B.ST, SAAB-B.ST, ATCO-A.ST, SAP.DE, SIE.DE, 7203.T, 6758.T; verify all sources and calendars. Native currency with optional synchronized SEK conversion. Daily analysis independent from intraday; no fabricated intraday/volume data. UK, Hong Kong, France, Switzerland, India, Taiwan, South Korea possible later. Broad discovery needs bounded provider access; existing Easy Stock only configured instruments.
+G. Dynamic Market Focus: default Auto Focus, active markets expanded first; closed collapsed, manual/all modes and pin favorites, preserve selected detail and manual expansion. Calendar/timezone/DST/lunch/holiday awareness; provider-only status labelled. No guessed countdowns.
+H. Dynamic Stock Focus: attention score distinct from direction/trading signal. Highlight unusual positive AND negative moves, momentum, volume anomaly (if available), breakout, relative strength and volatility. Proposed weights 25/20/20/15/10/10 are experimental; version and validate, distinguish missing data and stale sources, avoid fake precision, stable ranking/hysteresis. Start available data only. Discovery remains separate. Later extend to crypto/commodities/indices.
+I. Strategy development/equity curves from persisted valuations, no fictional curves.
+J. CI Node24 migration, verify action versions.
+K. Docs/version bump, green CI, beta release, HA acceptance. No stable promotion until verified.
+
+Keep current polling budgets, quote ledgers and official competition rules intact unless deliberately versioned and tested. No unrequested production changes. 
