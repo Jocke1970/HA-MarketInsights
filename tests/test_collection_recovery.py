@@ -12,7 +12,9 @@ class RecoveryTests(unittest.IsolatedAsyncioTestCase):
                 return ["real provider result"]
         async def sleep(s):
             self.assertEqual(s,5)
-        self.assertEqual(await collect_live(Client(),["bitcoin"],sleep=sleep),["real provider result"])
+        retries=[]
+        self.assertEqual(await collect_live(Client(),["bitcoin"],sleep=sleep,on_retry=lambda:retries.append(True)),["real provider result"])
+        self.assertEqual(retries,[True])
         self.assertEqual(len(calls),2)
     async def test_rate_limit_no_retry(self):
         calls=[]

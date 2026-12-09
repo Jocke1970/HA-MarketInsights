@@ -1,6 +1,8 @@
 """Periodic read-only collection."""
 import logging
 import sqlite3
+import asyncio
+from uuid import uuid4
 from datetime import timedelta
 from homeassistant.const import CONF_API_KEY
 from homeassistant.exceptions import ConfigEntryAuthFailed
@@ -22,6 +24,9 @@ class MarketCoordinator(DataUpdateCoordinator):
         from .history_cache import HistoryCache
         self.history_cache = HistoryCache(self.client)
         self.store = None
+        self.collection_diagnostics = None
+        self.collection_diagnostics_status = "unavailable"
+        self.collection_runtime = uuid4().hex
         from .icon_cache import IconCache
         self.icons = IconCache(hass.config.path(DOMAIN),self.client)
         self.icon_task = None
@@ -51,19 +56,51 @@ class MarketCoordinator(DataUpdateCoordinator):
 
     async def async_initialize(self):
         self.store = await self.hass.async_add_executor_job(QuoteStore, self.hass.config.path(DOMAIN))
+        try:
+            from .collection_diagnostics import CollectionDiagnostics
+            self.collection_diagnostics = await self.hass.async_add_executor_job(
+                CollectionDiagnostics,self.hass.config.path(DOMAIN))
+            await self._record_collection("runtime_start",uuid4().hex,datetime.now(timezone.utc),
+                                          {"coins":list(self.all_coins),"interval_seconds":self.update_interval.total_seconds()})
+        except Exception:
+            _LOGGER.exception("Collection diagnostics unavailable; collection continues")
         if self.stock_discovery:
             from homeassistant.helpers.storage import Store
             self.stock_discovery.persistence=Store(self.hass,1,"market_insights.stock_discovery")
             await self.stock_discovery.restore()
 
+    async def _record_collection(self,kind,poll_id,stamp,payload):
+        if self.collection_diagnostics is None:
+            return
+        try:
+            await self.hass.async_add_executor_job(self.collection_diagnostics.record,
+                self.collection_runtime,poll_id,kind,stamp,payload)
+            self.collection_diagnostics_status="ok"
+        except Exception:
+            self.collection_diagnostics_status="storage_error"
+            _LOGGER.warning("Collection diagnostics write failed",exc_info=True)
+
     async def _async_update_data(self):
+        poll_id=uuid4().hex
+        started=datetime.now(timezone.utc)
+        retry_times=[]
+        stage="provider"
+        outcome=None
+        await self._record_collection("poll_start",poll_id,started,
+                                      {"coins":list(self.all_coins)})
         try:
             from .collection_recovery import collect_live
-            quotes = await collect_live(self.client,self.all_coins)
+            quotes = await collect_live(self.client,self.all_coins,
+                                        on_retry=lambda:retry_times.append(datetime.now(timezone.utc).isoformat()))
             primary = [q for q in quotes if q.currency == "SEK"]
+            stage="quote_storage"
             self.usd_quotes = {q.instrument_id: q for q in quotes if q.currency == "USD"}
-            self.inserted = await self.hass.async_add_executor_job(self.store.append, primary)
+            self.inserted,write_results = await self.hass.async_add_executor_job(self.store.append_with_outcomes, primary)
             self.last_received = datetime.now(timezone.utc)
+            outcome={"status":"ok","inserted":self.inserted,
+                     "quotes":write_results,
+                     "missing_coins":sorted(set(self.all_coins)-{q.instrument_id.removeprefix("crypto:") for q in primary})}
+            stage="post_collection"
             from .preseason import calculate
             try:
                 self.preseason = await self.hass.async_add_executor_job(calculate, self.store, self.coins, self.last_received, tuple(self.watchlist))
@@ -79,9 +116,22 @@ class MarketCoordinator(DataUpdateCoordinator):
                 self.stock_discovery_task=self.entry.async_create_background_task(self.hass,self.stock_discovery.refresh(configured_symbols(self.entry.options)),"market_insights_stock_discovery")
             return {q.instrument_id: q for q in primary}
         except AuthenticationError as exc:
+            outcome={"status":"failed","stage":stage,"reason":"authentication"}
             raise ConfigEntryAuthFailed(str(exc)) from None
         except (ProviderError, OSError, ValueError, RuntimeError, sqlite3.Error) as exc:
+            from .collection_diagnostics import failure_reason
+            outcome={"status":"failed","stage":stage,"reason":failure_reason(exc,stage),
+                     "quotes":outcome.get("quotes",[]) if outcome else []}
             raise UpdateFailed(str(exc)) from None
+        except asyncio.CancelledError:
+            outcome={"status":"cancelled","stage":stage,
+                     "quotes":outcome.get("quotes",[]) if outcome else []}
+            raise
+        finally:
+            if outcome is None:
+                outcome={"status":"failed","stage":stage,"reason":"unexpected"}
+            outcome["retry_times"]=retry_times
+            await self._record_collection("poll_end",poll_id,datetime.now(timezone.utc),outcome)
 
 class TwelveCoordinator(DataUpdateCoordinator):
     def __init__(self, hass, entry, store):

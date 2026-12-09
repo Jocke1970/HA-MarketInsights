@@ -30,6 +30,20 @@ class QuoteStore:
             db.executemany("INSERT INTO quotes VALUES (?,?,?,?,?,?) ON CONFLICT(instrument,currency,source,observed) DO NOTHING", rows)
             return db.total_changes - before
 
+    def append_with_outcomes(self, quotes):
+        """Same insert-only transaction, with exact per-observation write evidence."""
+        outcomes=[]
+        with closing(sqlite3.connect(self.path)) as db, db:
+            before=db.total_changes
+            for q in quotes:
+                observed,received=utc_iso(q.observed_at),utc_iso(q.received_at)
+                cursor=db.execute("INSERT INTO quotes VALUES (?,?,?,?,?,?) ON CONFLICT(instrument,currency,source,observed) DO NOTHING",
+                                  (q.instrument_id,q.currency,q.source,observed,received,str(q.price)))
+                outcomes.append({"instrument":q.instrument_id,"observed_at":observed,
+                                 "received_at":received,"write":"inserted" if cursor.rowcount else "duplicate"})
+            inserted=db.total_changes-before
+        return inserted,outcomes
+
     def history(self, instrument, currency, source, start, end):
         with closing(sqlite3.connect(self.path)) as db:
             return db.execute("SELECT observed, received, price FROM quotes WHERE instrument=? AND currency=? AND source=? AND observed>=? AND observed<? ORDER BY observed", (instrument,currency,source,utc_iso(start),utc_iso(end))).fetchall()
