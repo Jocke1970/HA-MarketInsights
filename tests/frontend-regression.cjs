@@ -120,3 +120,6 @@ const staleDiscovery=c.stockDiscoveryWorkspace();
 assert.match(staleDiscovery,/result 2026-12-07/);
 assert.match(staleDiscovery,/scan scanning/);
 assert.match(staleDiscovery,/data-discovery-add="AMD" disabled/);
+
+const intl="sensor.test_international_stock";c._hass.states[intl]=state(intl,2500,{instrument_id:"equity:XTKS:7203",international_equity:true,symbol:"7203",provider_symbol:"7203.T",unit_of_measurement:"JPY",source:"easy_stock",equity_mode:"international_daily",market_session_state:"closed",change_percent:1.5,daily_analysis:{currency:"JPY",status:"ready",indicators:{}}});
+assert.equal(c.entities().includes(intl),true);assert.equal(c.category(intl),"Stocks");assert.equal(c.displayUnit(intl),"JPY");assert.equal(c.displayValue(intl),2500);assert.equal(c.marketStatus(intl),"CLOSED (provider)");assert.equal(c.signalBadge(intl),"");assert.match(c.dailyTechnical(intl),/1D · JPY/);assert.equal(c.trendValue(intl),1.5);

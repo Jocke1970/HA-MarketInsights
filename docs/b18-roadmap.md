@@ -31,3 +31,6 @@ Keep current polling budgets, quote ledgers and official competition rules intac
 
 ## E implementation
 Versioned market registry, explicit market/expected listing identity and capability matrix; existing opt-in collector inventory exposed via authenticated read-only endpoint and additive sensor metadata. International equity candidates disabled until F validation. No authoritative calendar yet; provider-only status and unknown distinguished. Existing quote IDs and frozen Championship sources untouched.
+
+## F implementation
+Opt-in local Easy Stock international stocks, native currencies and exchange-local daily analysis, cache-only chart history. No extra MarketInsights provider calls or Championship changes. HA source validation pending; calendar and FX conversion deferred.
