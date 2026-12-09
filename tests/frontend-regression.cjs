@@ -166,3 +166,21 @@ assert.match(f.stockFocusBadge(ids[0],now),/Focus 70/);
 assert.match(f.stockFocusBadge(ids[3],now),/Attention —/);
 f.stockFocusMode="original";assert.equal(f.stockFocusRows(ids,"US",now).join(","),ids.join(","));
 }
+
+{
+const f=new Card();f.champPeriod="day";
+const start="2026-12-09T00:00:00.000000+00:00",end="2026-12-09T01:00:00.000000+00:00";
+f.preseason=()=>({state:"active",attributes:{mode:"persistent_preseason",run_id:"run",as_of:end}});
+const ids=["combined","rsi","macd","momentum","trend","buy_hold","random","cash_only"];
+const points=Array.from({length:4},(_,i)=>({at:new Date(Date.parse(start)+i*900000).toISOString(),equity:ids.map((id,j)=>i===1&&j===0?null:String(10000+i+j))}));
+const data={schema:1,source:"committed_valuations",official:false,currency:"SEK",interval_minutes:15,run_id:"run",period:"day",report_as_of:end,start,last_committed_at:points[3].at,sealed:false,strategy_ids:ids,point_count:4,valid_points:Object.fromEntries(ids.map((id,i)=>[id,i===0?3:4])),points};
+f.curveKey=f.curveIdentity();f.curveData=f.validateChampCurve(data);
+assert.match(f.champCurve(),/Committed through/);assert.match(f.champCurve(),/provisional cutoff excluded/);
+assert.match(f.champCurve(),/Combined/);assert.match(f.champCurve(),/3\/4/);
+assert.match(f.champCurve(),/<circle/);assert.match(f.champCurve(),/<polyline/);
+f.curveHidden=new Set(ids.slice(1));assert.equal((f.champCurve().match(/<polyline/g)||[]).length,1);
+assert.equal((f.champCurve().match(/<circle/g)||[]).length,1);
+assert.throws(()=>f.validateChampCurve({...data,run_id:"wrong"}));
+assert.throws(()=>f.validateChampCurve({...data,points:points.slice(1)}));
+f.champPeriod="week";assert.doesNotMatch(f.champCurve(),/<polyline/);
+}

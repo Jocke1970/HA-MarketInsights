@@ -43,3 +43,5 @@ Experimental versioned attention model with daily and US sampled profiles; absol
 
 ## I implementation (backend)
 Read-only bounded equity history from committed projections, sealed terminal included, missing marks null, exact decimal values and shared calendar axis. Existing report statistics extended without changing frozen strategy sources. Full-year chart paging remains future work; official remains locked.
+
+I frontend: all eight committed strategy equity curves, current standings period, legend toggles and missing valuation gaps. No changes to frozen strategy sources.
