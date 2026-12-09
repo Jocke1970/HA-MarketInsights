@@ -16,6 +16,7 @@ from .championship import period,completed_standings
 from .portfolio import iso
 from .backtest import STEP
 from .championship_incremental import ReplayState,ordered_input,input_digest
+from .championship_summary import empty_stats,accumulate,report_summary
 
 SCHEMA=1
 
@@ -42,7 +43,61 @@ class IncrementalChampionshipStore:
             db.execute("CREATE TABLE IF NOT EXISTS terminal (season TEXT PRIMARY KEY, receipt_digest TEXT NOT NULL, payload BLOB NOT NULL, digest TEXT NOT NULL)")
             db.execute("CREATE TABLE IF NOT EXISTS period_archive (season TEXT NOT NULL, kind TEXT NOT NULL, start TEXT NOT NULL, end TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(season,kind,start,end))")
             db.execute("CREATE TABLE IF NOT EXISTS result_projection (season TEXT NOT NULL, at TEXT NOT NULL, payload BLOB NOT NULL, digest TEXT NOT NULL, evidence_digest TEXT NOT NULL, PRIMARY KEY(season,at))")
+            db.execute("CREATE TABLE IF NOT EXISTS result_summary (season TEXT PRIMARY KEY, next_tick TEXT NOT NULL, payload BLOB NOT NULL, digest TEXT NOT NULL)")
             db.execute("PRAGMA user_version=1")
+
+    def _load_summary(self,db,season,next_tick,full_audit):
+        row=db.execute("SELECT next_tick,payload,digest FROM result_summary WHERE season=?",
+                       (season.id,)).fetchone()
+        stats=unpack(row[1],row[2]) if row else None
+        if row and row[0]!=iso(next_tick):
+            raise ValueError("Invalid result summary checkpoint")
+        if full_audit or stats is None:
+            rebuilt=empty_stats()
+            expected=season.start.astimezone(timezone.utc)
+            for at,payload,digest in db.execute(
+                "SELECT at,payload,digest FROM result_projection WHERE season=? ORDER BY at",(season.id,)):
+                event=unpack(payload,digest)
+                if at!=iso(expected) or event["at"]!=at or expected>=next_tick:
+                    raise ValueError("Invalid championship projection sequence")
+                accumulate(rebuilt,event)
+                expected+=STEP
+            if expected!=next_tick:
+                raise ValueError("Missing championship projections")
+            if stats is not None and encode(stats)!=encode(rebuilt):
+                raise ValueError("Corrupt championship result summary")
+            stats=rebuilt
+        count=(next_tick-season.start)//STEP
+        if set(stats)!=set(empty_stats()) or any(r["points"]!=count for r in stats.values()):
+            raise ValueError("Invalid summary point count")
+        # Indexed metadata counts catch deleted/extra rows without decoding evidence.
+        for table in ("intervals","result_projection"):
+            n,first,last=db.execute("SELECT COUNT(*),MIN(at),MAX(at) FROM "+table+" WHERE season=?",
+                                    (season.id,)).fetchone()
+            if n!=count or (count and (first!=iso(season.start) or last!=iso(next_tick-STEP))):
+                raise ValueError("Invalid championship interval count")
+        return stats
+
+    def _boundary_events(self,db,season,cutoff):
+        needed={iso(season.start)}
+        for kind in ("day","week","month","season"):
+            w=period(season,kind,cutoff)
+            if w:
+                needed.add(iso(w.start))
+        for kind,end in self._archive_periods(db,season,cutoff):
+            w=period(season,kind,end-timedelta(microseconds=1))
+            needed.update((iso(w.start),iso(end)))
+        for at in sorted(needed-{iso(cutoff)}):
+            row=db.execute("SELECT p.payload,p.digest,i.digest,p.evidence_digest FROM result_projection p "
+                           "JOIN intervals i ON i.season=p.season AND i.at=p.at "
+                           "WHERE p.season=? AND p.at=?",(season.id,at)).fetchone()
+            if not row or row[2]!=row[3]:
+                raise ValueError("Missing or corrupt period boundary")
+            event=unpack(row[0],row[1])
+            if event["at"]!=at:
+                raise ValueError("Invalid period boundary")
+            yield event
+
 
     @staticmethod
     def _projection(event):
@@ -77,7 +132,7 @@ class IncrementalChampionshipStore:
         with closing(sqlite3.connect(self.path)) as db,db:
             db.execute("BEGIN IMMEDIATE")
             self._audit_projection(db,season_id)
-        self._audited.add(season_id)
+        self._audited.discard(season_id)
 
 
     def next_tick(self,season):
@@ -94,7 +149,7 @@ class IncrementalChampionshipStore:
             return [json.loads(row[0]) for row in db.execute(
                 "SELECT payload FROM period_archive WHERE season=? ORDER BY end,kind",(season_id,))]
 
-    def _archive(self,db,season,report,cutoff):
+    def _archive_periods(self,db,season,cutoff):
         # Only committed boundaries, except the sealed final season boundary.
         for kind in ("day","week","month","season"):
             row=db.execute("SELECT MAX(end) FROM period_archive WHERE season=? AND kind=?",
@@ -105,19 +160,25 @@ class IncrementalChampionshipStore:
                 end=w.end.astimezone(timezone.utc)
                 if end>cutoff or (end==cutoff and cutoff!=season.end):
                     break
-                table=completed_standings(season,report,kind,end)
-                db.execute("INSERT INTO period_archive VALUES(?,?,?,?,?)",
-                           (season.id,kind,table.start,table.end,encode(asdict(table))))
+                yield kind,end
                 cursor=end
 
+    def _archive(self,db,season,report,cutoff):
+        for kind,end in self._archive_periods(db,season,cutoff):
+            table=completed_standings(season,report,kind,end)
+            db.execute("INSERT INTO period_archive VALUES(?,?,?,?,?)",
+                       (season.id,kind,table.start,table.end,encode(asdict(table))))
 
-    def advance(self,season,quotes,cutoff,*,compact=False):
+
+    def advance(self,season,quotes,cutoff,*,compact=False,summary=False):
         """Advance using a complete point-in-time input prefix, never rewrite evidence.
 
         This first stage reads the prefix to verify its integrity; strategy
         calculations run only for new intervals. Any backdated insertion or
         changed receipt in a committed prefix fails closed.
         """
+        if summary and not compact:
+            raise ValueError("Summary requires compact projection")
         if season.official:
             raise ValueError("Official championship is not enabled")
         iso(cutoff)
@@ -144,8 +205,10 @@ class IncrementalChampionshipStore:
                 count=0
                 if db.execute("SELECT 1 FROM intervals WHERE season=? LIMIT 1",(season.id,)).fetchone():
                     raise ValueError("Orphan championship intervals")
-            if season.id not in self._audited or not compact:
+            full_audit=season.id not in self._audited or not compact
+            if full_audit:
                 self._audit_projection(db,season.id)
+            aggregate=self._load_summary(db,season,state.next_tick,full_audit)
             cursor=count
             while state.next_tick<cutoff:
                 tick=state.next_tick
@@ -156,11 +219,15 @@ class IncrementalChampionshipStore:
                 payload,digest=pack(event)
                 db.execute("INSERT INTO intervals VALUES(?,?,?,?)",(season.id,iso(tick),payload,digest))
                 self._write_projection(db,season.id,event,digest)
+                accumulate(aggregate,event)
             payload,digest=pack(state.dump())
             db.execute("INSERT INTO runs VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(season) DO UPDATE SET next_tick=excluded.next_tick,receipt_count=excluded.receipt_count,receipt_digest=excluded.receipt_digest,state=excluded.state,state_digest=excluded.state_digest",
                        (season.id,season.fingerprint,encode(season.rules()),iso(state.next_tick),cursor,
                         input_digest(ordered[:cursor]),payload,digest))
-            # Verify contiguous exact interval keys before producing standings.
+            payload,digest=pack(aggregate)
+            db.execute("INSERT INTO result_summary VALUES(?,?,?,?) ON CONFLICT(season) DO UPDATE SET next_tick=excluded.next_tick,payload=excluded.payload,digest=excluded.digest",
+                       (season.id,iso(state.next_tick),payload,digest))
+            # Verify contiguous exact interval keys before producing full reports.
             def steps():
                 expected=season.start.astimezone(timezone.utc)
                 if compact:
@@ -195,7 +262,11 @@ class IncrementalChampionshipStore:
                 else:
                     db.execute("INSERT INTO terminal VALUES(?,?,?,?)",
                                (season.id,input_digest(ordered),payload,digest))
-            report=state.report(cutoff,ordered,steps(),final_receipts)
+            if summary:
+                report=report_summary(state,cutoff,input_digest(ordered),aggregate,
+                                      self._boundary_events(db,season,cutoff),final_receipts)
+            else:
+                report=state.report(cutoff,ordered,steps(),final_receipts)
             self._archive(db,season,report,cutoff)
         self._audited.add(season.id)
         return report

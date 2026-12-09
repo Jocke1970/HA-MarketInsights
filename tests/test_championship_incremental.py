@@ -213,3 +213,56 @@ class IncrementalTests(unittest.TestCase):
                 db.execute("UPDATE intervals SET payload=? WHERE at=?",(b"invalid",START.isoformat(timespec="microseconds")))
             with self.assertRaises(Exception):
                 IncrementalChampionshipStore(d).advance(SEASON,rows,end,compact=True)
+
+    def test_summary_exact_stats_periods_restart_and_archives(self):
+        rows=quotes()
+        with TemporaryDirectory() as d:
+            store=IncrementalChampionshipStore(d)
+            for n in (1,4,8,12,20):
+                end=START+STEP*n
+                report=store.advance(SEASON,rows,end,compact=True,summary=True)
+                ref=replay(rows,START,end,UNIVERSE)
+                self.assertEqual(report.input_digest,ref.input_digest)
+                for x,y in zip(report.results,ref.results):
+                    for key in ("strategy","strategy_version","final","max_drawdown_pct",
+                                "valuation_coverage","win_rate_pct","pending_at_end","expired"):
+                        self.assertEqual(getattr(x,key),getattr(y,key))
+                    self.assertEqual(x.trade_count,len(y.trades))
+                    self.assertLessEqual(len(x.snapshots),5)
+                for kind in ("day","week","month","season"):
+                    self.assertEqual(standings(SEASON,report,kind,end),standings(SEASON,ref,kind,end))
+                store=IncrementalChampionshipStore(d)
+                self.assertEqual(store.advance(SEASON,rows,end,compact=True,summary=True),report)
+            self.assertEqual(len(store.archives(SEASON.id)),4)
+
+    def test_summary_period_archive_catchup(self):
+        from custom_components.market_insights.championship import completed_standings
+        from custom_components.market_insights.championship_store import encode
+        from dataclasses import asdict
+        import json
+        season=replace(SEASON,end=START+timedelta(days=3))
+        end=START+timedelta(days=2,minutes=15)
+        with TemporaryDirectory() as d:
+            store=IncrementalChampionshipStore(d)
+            store.advance(season,[],end,compact=True,summary=True)
+            ref=replay([],START,end,UNIVERSE)
+            archive=store.archives(season.id)
+            self.assertEqual(len(archive),3)
+            for t in archive:
+                expected=completed_standings(season,ref,t["kind"],datetime.fromisoformat(t["end"]))
+                self.assertEqual(t,json.loads(encode(asdict(expected))))
+
+    def test_summary_migration_and_corruption(self):
+        rows=quotes()
+        with TemporaryDirectory() as d:
+            store=IncrementalChampionshipStore(d)
+            end=START+STEP*3
+            store.advance(SEASON,rows,end)
+            with sqlite3.connect(store.path) as db:
+                db.execute("DROP TABLE result_summary")
+            store=IncrementalChampionshipStore(d)
+            store.advance(SEASON,rows,end,compact=True,summary=True)
+            with sqlite3.connect(store.path) as db:
+                db.execute("UPDATE result_summary SET digest='bad'")
+            with self.assertRaisesRegex(ValueError,"Corrupt"):
+                store.advance(SEASON,rows,end,compact=True,summary=True)

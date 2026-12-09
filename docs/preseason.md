@@ -13,3 +13,5 @@ Completed day/week/month/season tables are archived in the same transaction as t
 A single read transaction obtains consistent quote input across the universe. Full receipt-prefix validation and historical report reconstruction still run each poll (not yet a truly bounded ledger cursor). Catch-up limits strategy evaluations, not historical I/O. Performance needs measurement on the target Raspberry Pi; calculation_ms is exposed. No official activation or rule changes.
 
 C3a runtime history_mode=compact_projection_full_input_audit. Compact results avoid repeated decoding of full historical signal evidence; full journal audit on restart or explicit call. Complete quote-prefix integrity check retained. Runtime timing on Raspberry Pi remains pending.
+
+C3b: history_mode=incremental_summary_full_input_audit. Running statistics replace full historical result reconstruction in HA; exact boundary marks and archive results are retained. The complete quote input audit remains in place. Raspberry Pi performance has not yet been measured.

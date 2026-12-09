@@ -48,7 +48,7 @@ def calculate(store,coins,now,watch_coins=(),persistent=None,*,analysis_only=Fal
         from .backtest import STEP
         cutoff=min(target,persistent.next_tick(run)+STEP*96)
         quotes=store.championship_input(universe,season.start-timedelta(minutes=7500),cutoff)
-        report=persistent.advance(run,quotes,cutoff,compact=True)
+        report=persistent.advance(run,quotes,cutoff,compact=True,summary=True)
         archived=persistent.archives(run.id)
     else:
         quotes=store.championship_input(universe,season.start-timedelta(minutes=7500),cutoff)
@@ -59,7 +59,7 @@ def calculate(store,coins,now,watch_coins=(),persistent=None,*,analysis_only=Fal
         if table:
             tables[kind]=plain(asdict(table))
     stats={r.strategy:{"equity":plain(r.final.equity),"return_pct":plain(r.final.return_pct),
-                       "trades":len(r.trades),"fees":plain(r.final.fees_paid),
+                       "trades":r.trade_count if run is not None else len(r.trades),"fees":plain(r.final.fees_paid),
                        "max_drawdown_pct":plain(r.max_drawdown_pct),"coverage":plain(r.valuation_coverage)}
            for r in report.results}
     result={"status":phase,"season":season.id,"as_of":iso(cutoff),"mode":"recorded_replay",
@@ -72,5 +72,5 @@ def calculate(store,coins,now,watch_coins=(),persistent=None,*,analysis_only=Fal
                        "latest_archives":{kind:next((t for t in reversed(archived) if t["kind"]==kind),None)
                                           for kind in ("day","week","month","season")},
                        "calculation_ms":round((perf_counter()-started)*1000,1),
-                       "history_mode":"compact_projection_full_input_audit"})
+                       "history_mode":"incremental_summary_full_input_audit"})
     return result
