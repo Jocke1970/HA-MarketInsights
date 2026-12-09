@@ -48,3 +48,6 @@ I frontend: all eight committed strategy equity curves, current standings period
 
 ## J implementation
 CI and beta verification use SHA-pinned Node24-native checkout v7.0.1, setup-python v7.1.0, setup-node v7.2.0. Python 3.13 unchanged; Node.js 24 selected explicitly for syntax and frontend regression tests, with version checks and automatic package-manager cache disabled. Checkout credentials are not persisted. Existing CI test commands, branch triggers, release permissions, concurrency, immutable tag guard and publish logic unchanged. Dev CI verifies the common toolchain; actual beta workflow/publish is verified only during the approved K release. No runtime or frozen strategy sources changed.
+
+## K release candidate
+Manifest and card synchronized to 2026.12.0b18. See [b18 acceptance checklist](b18-acceptance.md). A–J implemented and standalone CI verified before release preparation. HA acceptance remains pending; main and official activation are separate gates.

@@ -1,5 +1,5 @@
-/* MarketInsights Premium — 2026.12.0b17 */
-const MI_VERSION = "2026.12.0b17";
+/* MarketInsights Premium — 2026.12.0b18 */
+const MI_VERSION = "2026.12.0b18";
 const MI_DEFAULTS = ["btc","eth","sol","xrp","ada","aapl","msft","nvda","tsla","usd_sek","eur_sek"].map(s=>"sensor.marketinsights_"+s+"_price");
 const MI_ESC = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const MI_NUM = (v, digits=2) => (Math.abs(Number(v))<.5*10**(-digits)?0:Number(v)).toLocaleString("sv-SE",{maximumFractionDigits:digits});
@@ -716,7 +716,7 @@ class MarketInsightsCard extends HTMLElement {
       ${this.tab==="Watchlist"?this.watchWorkspace():""}
       ${this.tab==="Discovery"?this.discoveryWorkspace():""}
       ${this.tab==="System"?this.providerWorkspace()+this.indexSettings()+this.fxSettings():""}
-       ${this.tab==="System"?'<div class="panel"><div class="eyebrow">SYSTEM CONTROL CENTER</div>'+[["Crypto collection",this.localTime(diag?.state)],["Received quotes",d.received_quotes],["Inserted rows",d.inserted_rows],["Polling interval",d.interval_minutes==null?null:d.interval_minutes+" min"],["Preseason",this.preseason()?.state],["Replay quotes",this.preseason()?.attributes?.quote_count],["Official season","Disabled"]].map(([k,v])=>'<div class="kv"><span>'+MI_ESC(k)+'</span><span>'+MI_ESC(v??"—")+'</span></div>').join("")+'</div>':""}
+       ${this.tab==="System"?'<div class="panel"><div class="eyebrow">SYSTEM CONTROL CENTER</div>'+[["Crypto collection",this.localTime(diag?.state)],["Received quotes",d.received_quotes],["Inserted rows",d.inserted_rows],["Polling interval",d.interval_minutes==null?null:d.interval_minutes+" min"],["Preseason",this.preseason()?.state],["Replay quotes",this.preseason()?.attributes?.quote_count],["Championship run",this.preseason()?.attributes?.run_id],["Calculated through",this.localTime(this.preseason()?.attributes?.as_of)],["Catch-up target",this.localTime(this.preseason()?.attributes?.target_as_of)],["Calculation (ms)",this.preseason()?.attributes?.calculation_ms],["Receipt mode",this.preseason()?.attributes?.receipt_mode],["Receipt rows read",this.preseason()?.attributes?.receipt_rows_read],["Archived periods",this.preseason()?.attributes?.archived_periods],["Official season","Disabled"]].map(([k,v])=>'<div class="kv"><span>'+MI_ESC(k)+'</span><span>'+MI_ESC(v??"—")+'</span></div>').join("")+'</div>':""}
       <div class="foot"><span>MARKETINSIGHTS / PREMIUM</span><span>${MI_VERSION}</span></div></ha-card>`;
     this.shadowRoot.querySelectorAll("[data-lab]").forEach(el=>{el.oninput=()=>{this.lab[el.dataset.lab]=el.value;};});
     this.shadowRoot.querySelectorAll("[data-lab-coin]").forEach(el=>el.onchange=()=>{const c=el.dataset.labCoin;this.lab.coins=el.checked?[...new Set([...this.lab.coins,c])]:this.lab.coins.filter(x=>x!==c);});

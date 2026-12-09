@@ -16,11 +16,14 @@ Use the bundled Lovelace resource `/market_insights/market-insights-card.js` (Ja
 - Optional NASDAQ stock watchlist and FX, global index bar and source diagnostics.
 - Cached historical charts, virtual Championship and recorded-data backtesting.
 - Crypto Discovery: bounded top-100 market scanner with manual watchlist additions and directional score v2.
-- Optional Stock Discovery: eight predefined NASDAQ candidates, post-close scanning, shared local Twelve Data request limits and persistent scan reservations.
+- Optional Stock Discovery: eight predefined NASDAQ candidates, post-close scanning, shared local Twelve Data request limits and persistent scan reservations and restart-safe completed/partial results.
 - Hybrid equity analysis: separate 30-minute Twelve Data signals and daily Easy Stock indicators.
 - Compact instrument tiles, Forex header chips and approved PNG card branding.
 - Optional commodity futures from configured Easy Stock entities (eight symbols, native USD price units, no extra MarketInsights provider polling). See [setup](docs/commodities.md).
 - Responsive Hybrid analysis, gap recovery diagnostics, latest observed session sparklines, compact Signals and Championship standings.
+- Persistent incremental preseason, immutable interval evidence, period archives and committed equity curves; official 2027 rule candidate remains locked.
+- Collection gap evidence, read-only market registry, opt-in international equities (SE/DE/JP), native-currency daily analysis, Auto/Manual/All Market Focus and experimental Stock Focus.
+- See [b18 HA acceptance checklist](docs/b18-acceptance.md) before upgrading or enabling additional listings.
 - Data stored under `/config/market_insights/`. Removing watches does not delete stored price history.
 
 Beta software: HA runtime behavior, provider entitlements and browser layout require validation. See [release notes](docs/releases.md). Never share API keys.

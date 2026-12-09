@@ -73,3 +73,17 @@ Main and stable releases remain deliberately manual. HA runtime and live provide
 - Optional Easy Stock commodity futures, eight selectable symbols, native units, separate tab and ticker, Recorder charts; no trading or Championship inclusion. Commodity gap threshold 90 minutes supports initial 30-minute source polling. Index header remains index-only.
 - Stock Discovery enabled and cache endpoint verified in HA, live scan and candidate daily supplement pending. Avoid reloads during an active scan; reservations persist but results are in memory.
 - Full HA restart and browser refresh recommended after upgrade. New UI and commodity source availability require runtime validation. Official season disabled; main unchanged.
+
+## 2026.12.0b18 — Global Market Intelligence
+
+- A: Persistent Stock Discovery scan progress and last usable result, legacy reservation migration, explicit stale/current status, no repeated reserved requests.
+- B: Persistent bounded collection diagnostics with observed/received timestamps, retry and duplicate evidence, shared missing-bucket windows. No gap repairs.
+- C: Transactional incremental preseason, immutable decision evidence, compact result projections, exact cumulative statistics, period archives, receipt cursor and canonical digest equivalence. Full audit at restart or suspected historical mutation; normal polls read new receipt suffixes.
+- D: Versioned 2027 rule candidate and code hashes, read-only readiness and isolated calendar rehearsal. Official activation remains locked.
+- E–F: General market registry; optional local Easy Stock equity monitoring for Sweden, Germany and Japan (nine explicit listings). Native SEK/EUR/JPY, separate daily history, exact symbol/currency checks. No extra provider requests by MarketInsights.
+- G–H: Provider-evidence market grouping, Auto/Manual/All and pinned sections; experimental stock attention and stable ordering, separate daily and US sampled profiles. Missing volume and relative strength explicitly excluded.
+- I: Eight strategy equity curves from committed valuations, shared calendar periods and explicit missing marks; provisional cutoff excluded, sealed terminal included. Extra existing strategy statistics.
+- J: SHA-pinned Node24-native Actions; explicit Node.js 24 and Python 3.13 tests.
+- K: Synchronized manifest/card version, System timing and cursor diagnostics, release/HA acceptance checklist.
+
+Back up HA and the MarketInsights data before upgrading. Full restart and browser refresh required. Existing data schemas gain additive tables and triggers; first startup performs migration and catch-up, not a deletion or reset. Do not remove historical databases or manually edit the ledger. Runtime acceptance and Pi performance/storage measurements pending. Exchange calendar, full exchange/type identity validation, synchronized international SEK conversion, full-year curve paging and stock attention calibration are deferred. Official Championship 2027 remains disabled. No main promotion until acceptance.
