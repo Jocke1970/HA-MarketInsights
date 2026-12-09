@@ -147,3 +147,22 @@ assert.equal(f.focusEvidence("sensor.jp",now),"unknown");
 assert.match(f.marketFocus(f.visibleEntities(),f.selected),/MARKET FOCUS/);
 assert.match(f.marketFocus(f.visibleEntities(),f.selected),/unknown is not closed/);
 }
+
+{
+const f=new Card(),now=Date.parse("2026-12-09T15:00:00Z");
+const ids=["sensor.a","sensor.b","sensor.c","sensor.d"];
+f.config={entities:ids};f._hass={states:{}};
+for(const [i,id] of ids.entries()){
+ const profile=i===2?"sampled_30m":"daily_close";
+ f._hass.states[id]=state(id,100,{instrument_id:"equity:XNAS:"+id,source:"twelve_data",market_id:"US",market_timezone:"America/New_York",unit_of_measurement:"USD",received_at:new Date(now-60000).toISOString(),interval_minutes:30,market_session_basis:"provider_reported",market_session_state:"open",stock_attention:{model_version:"stock-focus-1.0.0",status:"partial",profile,score:[70,65,100,95][i],coverage_weight_pct:70,as_of:profile==="daily_close"?"2026-12-08":"2026-12-09T14:45:00Z",direction:"down"}});
+}
+f._hass.states[ids[3]].attributes.received_at="2026-12-08T15:00:00Z";
+assert.equal(f.stockFocusRows(ids,"US",now).join(","),ids.join(","));
+f._hass.states[ids[1]].attributes.stock_attention.score=75;
+assert.equal(f.stockFocusRows(ids,"US",now)[0],ids[0]);
+f._hass.states[ids[1]].attributes.stock_attention.score=80;
+assert.equal(f.stockFocusRows(ids,"US",now)[0],ids[1]);
+assert.match(f.stockFocusBadge(ids[0],now),/Focus 70/);
+assert.match(f.stockFocusBadge(ids[3],now),/Attention —/);
+f.stockFocusMode="original";assert.equal(f.stockFocusRows(ids,"US",now).join(","),ids.join(","));
+}

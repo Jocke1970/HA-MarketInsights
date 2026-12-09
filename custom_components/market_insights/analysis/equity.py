@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 from dataclasses import asdict
 from .series import PriceSeries
 from .engine import analyze
+from .stock_focus import attention
 
 NY=ZoneInfo("America/New_York")
 REQUIRED=96
@@ -69,7 +70,14 @@ def assess_equity(quotes,now,market_open):
                 else:
                     reason="mixed_indicators"
         signals.append({"strategy":strategy,"action":action,"reason":reason})
-    return {"status":status,"observations":len(samples),"required_observations":REQUIRED,
+    focus_ready=(status=="ready" and market_open is True and last is not None
+                 and now-last<=timedelta(minutes=90))
+    # The latest move must be between consecutive bins of the same session.
+    # Other sampled metrics span observed sessions, not elapsed clock time.
+    if len(samples)<2 or samples[-2].observed_at.astimezone(NY).date()!=last.astimezone(NY).date() or int((last.timestamp()-1)//1800)-int((samples[-2].observed_at.timestamp()-1)//1800)!=1:
+        focus_ready=False
+    focus=attention(list(series.closes),"sampled_30m",last.isoformat() if last else None,ready=focus_ready)
+    return {"attention":focus,"status":status,"observations":len(samples),"required_observations":REQUIRED,
             "sample_coverage":coverage,"missing_session_bins":missing,"currency":"USD","timeframe":"30m sampled US session","signal_at":last.isoformat() if last else None,
             "market_open":market_open,"watch_only":True,"model_version":"equity-sample-1.0.0",
             "indicators":asdict(a),"signals":signals}

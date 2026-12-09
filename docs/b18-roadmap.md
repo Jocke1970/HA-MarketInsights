@@ -37,3 +37,6 @@ Opt-in local Easy Stock international stocks, native currencies and exchange-loc
 
 ## G implementation
 Browser-local Auto/Manual/All market focus, grouped by explicit market identity, stable ordering by fresh provider evidence, pinned and manually expanded sections retained, selected detail preserved. Unknown remains visible and distinct from closed. No authoritative calendar, lunch/holiday inference or countdowns; these remain future calendar work. No extra collection calls.
+
+## H implementation
+Experimental versioned attention model with daily and US sampled profiles; absolute movement, momentum, close breakout and volatility. Volume and relative strength unavailable explicitly (70% weight coverage). Separate profile ordering with hysteresis and browser-local opt-out; no additional provider calls, signals or Championship changes. HA calibration/verification pending.

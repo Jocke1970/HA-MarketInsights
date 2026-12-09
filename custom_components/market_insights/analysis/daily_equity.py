@@ -5,6 +5,7 @@ from math import log,sqrt
 from statistics import pstdev
 from zoneinfo import ZoneInfo
 from .indicators import ema,rsi,macd,bollinger,return_pct,max_drawdown_pct
+from .stock_focus import attention
 from ..providers.easy_stock_equity import positive
 from ..stock_watchlist import valid_symbol
 
@@ -70,4 +71,5 @@ def assess_daily(history,now,*,listing=None):
             "unobserved_weekdays":absent,"calendar_verified":False,
             "identity_status":history.get("identity_status","unverified"),
             "adjustment_status":history.get("adjustment_status","unknown"),
-            "trend":trend,"indicators":indicators}
+            "trend":trend,"indicators":indicators,
+            "attention":attention(values,"daily_close",dates[-1].isoformat() if dates else None,ready=status=="ready")}

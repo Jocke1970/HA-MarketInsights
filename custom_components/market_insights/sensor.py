@@ -140,8 +140,12 @@ class TwelveSensor(MarketPriceSensor):
         if self.key.startswith("equity:"):
             attrs["technical_analysis"] = self.coordinator.analysis.get(self.key)
             attrs["equity_mode"] = self.coordinator.equity_mode
+            attrs["stock_attention"]=(attrs["technical_analysis"] or {}).get("attention")
             if self.coordinator.equity_mode == "hybrid":
                 attrs["daily_analysis"] = self.coordinator.daily_analysis.get(symbol)
+                daily_focus=(attrs["daily_analysis"] or {}).get("attention")
+                if daily_focus and daily_focus.get("status")=="partial":
+                    attrs["stock_attention"]=daily_focus
         fx = (self.coordinator.data or {}).get("fx:USD:SEK")
         q = self.quote
         if q and self.available and q.currency == "USD" and fx and abs(q.observed_at-fx.observed_at) <= timedelta(minutes=60):
@@ -300,7 +304,8 @@ class InternationalEquitySensor(CoordinatorEntity,SensorEntity):
                "instrument_name":l.name,"source":"easy_stock","interval_minutes":15,
                "equity_mode":"international_daily","international_equity":True,
                "provider_status":self.record.get("status","waiting"),
-               "daily_analysis":self.record.get("daily_analysis"),"watch_only":False}
+               "daily_analysis":self.record.get("daily_analysis"),"watch_only":False,
+               "stock_attention":(self.record.get("daily_analysis") or {}).get("attention")}
         attrs.update({k:v for k,v in q.items() if k not in ("price","symbol")})
         attrs.update(metadata(l,provider_state=q.get("market_state"),source_ok=self.available and q.get("session_fresh",False)))
         return attrs
