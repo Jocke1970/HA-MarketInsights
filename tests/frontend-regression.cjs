@@ -114,3 +114,9 @@ const gold="sensor.custom_gold";c._hass.states[gold]=state(gold,3800,{instrument
 
 // Commodities must not appear in the index header or its settings.
 assert.doesNotMatch(c.globalBar(),/Gold/);assert.doesNotMatch(c.indexSettings(),/Gold/);assert.equal(c.marketSegments(gold,[{t:0,v:100},{t:3600000,v:101}]).length,1);
+
+c.discovery={status:"stale",scan_status:"scanning",freshness:"stale",result_day:"2026-12-07",attempted:1,candidates:[{id:"AMD",symbol:"AMD",name:"AMD",mic_code:"XNGS",price_usd:100,change_session:2,score:70}]};
+const staleDiscovery=c.stockDiscoveryWorkspace();
+assert.match(staleDiscovery,/result 2026-12-07/);
+assert.match(staleDiscovery,/scan scanning/);
+assert.match(staleDiscovery,/data-discovery-add="AMD" disabled/);
