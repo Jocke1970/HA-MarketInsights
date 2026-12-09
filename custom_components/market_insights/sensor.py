@@ -5,6 +5,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .const import COINS, DOMAIN, CONF_TWELVE_KEY, CONF_TWELVE_SYMBOLS, TWELVE_SYMBOLS
 from .providers.twelve_parser import instrument_id
 from .stock_watchlist import active_symbols
+from .market_registry import crypto_listing,twelve_listing,index_listing,commodity_listing,metadata
 
 async def async_setup_entry(hass, entry, async_add_entities):
     coordinator = entry.runtime_data
@@ -76,6 +77,7 @@ class MarketPriceSensor(CoordinatorEntity, SensorEntity):
             attrs.update({"coin_id":coin,"watch_only":watch is not None,"symbol":watch["symbol"] if watch else COINS.get(coin,coin)})
             if watch:
                 attrs["instrument_name"] = watch["name"]
+            attrs.update(metadata(crypto_listing(coin,attrs["symbol"],attrs.get("instrument_name"))))
         if not q:
             return attrs
         attrs.update({"source": q.source, "observed_at": q.observed_at.isoformat(), "received_at": q.received_at.isoformat()})
@@ -125,6 +127,8 @@ class TwelveSensor(MarketPriceSensor):
             attrs["mic_code"]=watch["mic_code"]
         attrs["provider_status"] = self.coordinator.client.diagnostics.get(symbol, "waiting")
         attrs["market_open"] = self.coordinator.client.market_open.get(symbol)
+        attrs.update(metadata(twelve_listing(symbol,watch),market_open=attrs["market_open"],
+                              source_ok=self.available and attrs["provider_status"]=="ok"))
         if self.key.startswith("equity:"):
             attrs["technical_analysis"] = self.coordinator.analysis.get(self.key)
             attrs["equity_mode"] = self.coordinator.equity_mode
@@ -210,6 +214,8 @@ class IndexSensor(CoordinatorEntity,SensorEntity):
             attrs.update({k:v for k,v in m.items() if k!="chart_points"})
             attrs.update({"observed_at":q.observed_at.isoformat(),"received_at":q.received_at.isoformat(),
                           "reference_currency":q.currency,"historical_points":len(m["chart_points"])})
+        attrs.update(metadata(index_listing(self.symbol,"yahoo"),provider_state=attrs.get("session_status"),
+                              source_ok=self.available and attrs["provider_status"]=="ok"))
         return attrs
 
 class ExternalIndexSensor(IndexSensor):
@@ -222,6 +228,8 @@ class ExternalIndexSensor(IndexSensor):
                "provider_status":self.coordinator.diagnostics.get(self.symbol,"waiting")}
         if self.record:
             attrs.update({k:v for k,v in self.record.items() if k!="price"})
+        attrs.update(metadata(index_listing(self.symbol),provider_state=attrs.get("market_state"),
+                              source_ok=self.available and attrs["provider_status"]=="ok"))
         return attrs
 
 class CommoditySensor(CoordinatorEntity,SensorEntity):
@@ -252,4 +260,6 @@ class CommoditySensor(CoordinatorEntity,SensorEntity):
                "provider_status":self.coordinator.diagnostics.get(self.symbol,"waiting")}
         if self.record:
             attrs.update({k:v for k,v in self.record.items() if k!="price"})
+        attrs.update(metadata(commodity_listing(self.symbol),provider_state=attrs.get("market_state"),
+                              source_ok=self.available and attrs["provider_status"]=="ok"))
         return attrs

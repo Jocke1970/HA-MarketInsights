@@ -28,3 +28,6 @@ Keep current polling budgets, quote ledgers and official competition rules intac
 - Candidate rule manifest and source hashes; five core crypto instruments, eight strategies; watchlist excluded.
 - Official runtime remains locked. Read-only readiness diagnostics and isolated non-official calendar rehearsal.
 - HA verification required: A restart cache, B diagnostic endpoint, C catch-up/delta/full audit and timing/storage, D manifest/readiness and exact year boundary. No activation before explicit approval. Stable 2027.1.0 and Championship remain higher priority than E–J.
+
+## E implementation
+Versioned market registry, explicit market/expected listing identity and capability matrix; existing opt-in collector inventory exposed via authenticated read-only endpoint and additive sensor metadata. International equity candidates disabled until F validation. No authoritative calendar yet; provider-only status and unknown distinguished. Existing quote IDs and frozen Championship sources untouched.
