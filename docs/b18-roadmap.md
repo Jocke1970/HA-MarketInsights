@@ -45,3 +45,6 @@ Experimental versioned attention model with daily and US sampled profiles; absol
 Read-only bounded equity history from committed projections, sealed terminal included, missing marks null, exact decimal values and shared calendar axis. Existing report statistics extended without changing frozen strategy sources. Full-year chart paging remains future work; official remains locked.
 
 I frontend: all eight committed strategy equity curves, current standings period, legend toggles and missing valuation gaps. No changes to frozen strategy sources.
+
+## J implementation
+CI and beta verification use SHA-pinned Node24-native checkout v7.0.1, setup-python v7.1.0, setup-node v7.2.0. Python 3.13 unchanged; Node.js 24 selected explicitly for syntax and frontend regression tests, with version checks and automatic package-manager cache disabled. Checkout credentials are not persisted. Existing CI test commands, branch triggers, release permissions, concurrency, immutable tag guard and publish logic unchanged. Dev CI verifies the common toolchain; actual beta workflow/publish is verified only during the approved K release. No runtime or frozen strategy sources changed.
