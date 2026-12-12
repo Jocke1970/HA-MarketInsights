@@ -69,7 +69,7 @@ class MarketPriceSensor(CoordinatorEntity, SensorEntity):
 
     @property
     def available(self):
-        return super().available and self.quote is not None and self.quote.is_fresh(datetime.now(timezone.utc), self.coordinator.update_interval * 2)
+        return super().available and self.quote is not None and self.quote.is_fresh(datetime.now(timezone.utc), getattr(self.coordinator, 'collection_interval', self.coordinator.update_interval) * 2)
 
     @property
     def native_value(self):
@@ -78,7 +78,7 @@ class MarketPriceSensor(CoordinatorEntity, SensorEntity):
     @property
     def extra_state_attributes(self):
         q = self.quote
-        attrs = {"interval_minutes": self.coordinator.update_interval.total_seconds() / 60, "instrument_id": self.key}
+        attrs = {"interval_minutes": getattr(self.coordinator, 'collection_interval', self.coordinator.update_interval).total_seconds() / 60, "instrument_id": self.key}
         if self.key.startswith("crypto:"):
             coin = self.key.removeprefix("crypto:")
             watch = getattr(self.coordinator, "watchlist", {}).get(coin)
@@ -110,7 +110,7 @@ class CollectionSensor(CoordinatorEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self):
-        return {"active_coins":self.coordinator.all_coins,"active_stocks":[s for s in active_symbols(self.coordinator.entry.options) if "/" not in s],"discovery_enabled":self.coordinator.entry.options.get("discovery_enabled",True),"inserted_rows":self.coordinator.inserted,"received_quotes":len(self.coordinator.data or {}),"interval_minutes":self.coordinator.update_interval.total_seconds()/60}
+        return {"active_coins":self.coordinator.all_coins,"active_stocks":[s for s in active_symbols(self.coordinator.entry.options) if "/" not in s],"discovery_enabled":self.coordinator.entry.options.get("discovery_enabled",True),"inserted_rows":self.coordinator.inserted,"received_quotes":len(self.coordinator.data or {}),"interval_minutes":getattr(self.coordinator, 'collection_interval', self.coordinator.update_interval).total_seconds()/60}
 
 class TwelveSensor(MarketPriceSensor):
     def __init__(self, coordinator, entry_id, symbol):

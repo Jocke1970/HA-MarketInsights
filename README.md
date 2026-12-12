@@ -23,7 +23,7 @@ Use the bundled Lovelace resource `/market_insights/market-insights-card.js` (Ja
 - Responsive Hybrid analysis, gap recovery diagnostics, latest observed session sparklines, compact Signals and Championship standings.
 - Persistent incremental preseason, immutable interval evidence, period archives and committed equity curves; official 2027 rule candidate remains locked.
 - Collection gap evidence, read-only market registry, opt-in international equities (SE/DE/JP), native-currency daily analysis, Auto/Manual/All Market Focus and experimental Stock Focus.
-- See [b18 HA acceptance checklist](docs/b18-acceptance.md) before upgrading or enabling additional listings.
+- b19 aligns the 15-minute crypto collector to UTC quarter +5 minutes with bounded live recovery; see [gap recovery](docs/gap-recovery.md). See [b18 HA acceptance checklist](docs/b18-acceptance.md) before upgrading or enabling additional listings.
 - Data stored under `/config/market_insights/`. Removing watches does not delete stored price history.
 
 Beta software: HA runtime behavior, provider entitlements and browser layout require validation. See [release notes](docs/releases.md). Never share API keys.

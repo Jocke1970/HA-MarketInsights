@@ -87,3 +87,12 @@ Main and stable releases remain deliberately manual. HA runtime and live provide
 - K: Synchronized manifest/card version, System timing and cursor diagnostics, release/HA acceptance checklist.
 
 Back up HA and the MarketInsights data before upgrading. Full restart and browser refresh required. Existing data schemas gain additive tables and triggers; first startup performs migration and catch-up, not a deletion or reset. Do not remove historical databases or manually edit the ledger. Runtime acceptance and Pi performance/storage measurements pending. Exchange calendar, full exchange/type identity validation, synchronized international SEK conversion, full-year curve paging and stock attention calibration are deferred. Official Championship 2027 remains disabled. No main promotion until acceptance.
+
+## 2026.12.0b19 — Bucket-aware crypto collection hotfix
+
+- Reproduced 2026-12-12 shared missing UTC quarter 14:00–14:15: the successful 14:00:46 UTC poll received observation 13:58:38 UTC, creating two observations in the preceding quarter and none in the target quarter.
+- For the configured 15-minute interval, one UTC schedule at :05/:20/:35/:50 replaces drift-prone relative scheduling. Initial setup refresh remains immediate; skip a scheduled poll if a complete current-quarter snapshot is already collected. Other configured intervals unchanged.
+- At most one extra live request for transport/decode failure (5 seconds) or missing current-quarter SEK observations (60 seconds), only within the original quarter and with deadline margin. Shared local rolling cap eight extra attempts per 24 hours, across integration reloads; resets on HA restart. This is not a provider quota counter. No retry after an initial auth or HTTP 429 error. Preserve valid first-response observations if the second request fails; store all real SEK observations and select newest live price with matching USD.
+- Diagnostic poll_end bucket_recovery includes target, missing instruments before/after, retry reason/status/failure. No interpolation, time reassignment, ledger reset or changes to frozen rules, 96/96 gate, receipt processing, official lock, or other collectors.
+- Full HA restart and browser refresh. Verify UTC schedule and no duplicate scheduled polling, bucket diagnostics, retry budget, existing sensors and normal Championship delta mode. A preexisting gap must age out naturally. Actual HA scheduler and provider behavior remain acceptance tests; five-minute offset is a mitigation, not a guarantee.
+- Cosmetic changes deferred.

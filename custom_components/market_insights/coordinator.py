@@ -54,8 +54,35 @@ class MarketCoordinator(DataUpdateCoordinator):
         self.championship_state = None
         self.championship_candidate = None
         self.championship_manifest_error = False
+        from .collection_recovery import shared_extra_budget
+        self.collection_interval = timedelta(minutes=entry.options.get(CONF_INTERVAL, DEFAULT_INTERVAL))
+        self.bucket_aligned = self.collection_interval == timedelta(minutes=15)
+        self.extra_budget = shared_extra_budget(hass)
+        self._collection_lock = asyncio.Lock()
+        self._aligned_task = None
+        self._last_complete_bucket = None
         super().__init__(hass, _LOGGER, name=DOMAIN, config_entry=entry,
-                         update_interval=timedelta(minutes=entry.options.get(CONF_INTERVAL, DEFAULT_INTERVAL)))
+                         update_interval=None if self.bucket_aligned else self.collection_interval)
+
+    def start_collection_schedule(self):
+        """One UTC wall-clock schedule, registered only after first refresh."""
+        if not self.bucket_aligned:
+            return
+        from homeassistant.core import callback
+        from homeassistant.helpers.event import async_track_utc_time_change
+        from .collection_recovery import POLL_MINUTES, quarter_start
+
+        @callback
+        def scheduled(_now):
+            if self._collection_lock.locked() or (self._aligned_task is not None and not self._aligned_task.done()):
+                return
+            if self._last_complete_bucket == quarter_start(datetime.now(timezone.utc)):
+                return  # Startup/manual refresh already collected this quarter.
+            self._aligned_task = self.entry.async_create_background_task(
+                self.hass, self.async_refresh(), "market_insights_aligned_collection")
+
+        self.entry.async_on_unload(async_track_utc_time_change(
+            self.hass, scheduled, minute=list(POLL_MINUTES), second=0))
 
     async def async_initialize(self):
         self.store = await self.hass.async_add_executor_job(QuoteStore, self.hass.config.path(DOMAIN))
@@ -64,7 +91,8 @@ class MarketCoordinator(DataUpdateCoordinator):
             self.collection_diagnostics = await self.hass.async_add_executor_job(
                 CollectionDiagnostics,self.hass.config.path(DOMAIN))
             await self._record_collection("runtime_start",uuid4().hex,datetime.now(timezone.utc),
-                                          {"coins":list(self.all_coins),"interval_seconds":self.update_interval.total_seconds()})
+                                          {"coins":list(self.all_coins),"interval_seconds":self.collection_interval.total_seconds(),
+                                           "schedule":"utc_quarter_plus_5" if self.bucket_aligned else "interval"})
         except Exception:
             _LOGGER.exception("Collection diagnostics unavailable; collection continues")
         try:
@@ -96,22 +124,35 @@ class MarketCoordinator(DataUpdateCoordinator):
             _LOGGER.warning("Collection diagnostics write failed",exc_info=True)
 
     async def _async_update_data(self):
+        async with self._collection_lock:
+            return await self._collect()
+
+    async def _collect(self):
         poll_id=uuid4().hex
         started=datetime.now(timezone.utc)
         retry_times=[]
+        bucket_evidence={}
         stage="provider"
         outcome=None
         await self._record_collection("poll_start",poll_id,started,
                                       {"coins":list(self.all_coins)})
         try:
-            from .collection_recovery import collect_live
-            quotes = await collect_live(self.client,self.all_coins,
-                                        on_retry=lambda:retry_times.append(datetime.now(timezone.utc).isoformat()))
+            from .collection_recovery import collect_live, collect_bucket, live_snapshot, quarter_start, missing_current_bucket
+            on_retry=lambda:retry_times.append(datetime.now(timezone.utc).isoformat())
+            if self.bucket_aligned:
+                quotes = await collect_bucket(self.client,self.all_coins,self.extra_budget,
+                                              evidence=bucket_evidence,on_retry=on_retry)
+            else:
+                quotes = await collect_live(self.client,self.all_coins,on_retry=on_retry)
             primary = [q for q in quotes if q.currency == "SEK"]
+            live, usd = live_snapshot(quotes)
             stage="quote_storage"
-            self.usd_quotes = {q.instrument_id: q for q in quotes if q.currency == "USD"}
             self.inserted,write_results = await self.hass.async_add_executor_job(self.store.append_with_outcomes, primary)
+            self.usd_quotes = usd
             self.last_received = datetime.now(timezone.utc)
+            bucket = quarter_start(self.last_received)
+            if self.bucket_aligned and not missing_current_bucket(primary,self.all_coins,bucket):
+                self._last_complete_bucket = bucket
             outcome={"status":"ok","inserted":self.inserted,
                      "quotes":write_results,
                      "missing_coins":sorted(set(self.all_coins)-{q.instrument_id.removeprefix("crypto:") for q in primary})}
@@ -132,7 +173,7 @@ class MarketCoordinator(DataUpdateCoordinator):
                     self.preseason = {"status":"error","official_enabled":False}
             from .championship_readiness import readiness
             self.preseason["official_readiness"]=readiness(
-                self.last_received,self.coins,self.update_interval.total_seconds()/60,
+                self.last_received,self.coins,self.collection_interval.total_seconds()/60,
                 self.preseason.get("analysis"),candidate=self.championship_candidate,
                 manifest_error=self.championship_manifest_error,
                 storage_ready=self.championship_state is not None and self.preseason.get("status") not in ("error","storage_error"))
@@ -143,7 +184,7 @@ class MarketCoordinator(DataUpdateCoordinator):
             if self.stock_discovery and (self.stock_discovery_task is None or self.stock_discovery_task.done()):
                 from .stock_watchlist import configured_symbols
                 self.stock_discovery_task=self.entry.async_create_background_task(self.hass,self.stock_discovery.refresh(configured_symbols(self.entry.options)),"market_insights_stock_discovery")
-            return {q.instrument_id: q for q in primary}
+            return live
         except AuthenticationError as exc:
             outcome={"status":"failed","stage":stage,"reason":"authentication"}
             raise ConfigEntryAuthFailed(str(exc)) from None
@@ -160,6 +201,8 @@ class MarketCoordinator(DataUpdateCoordinator):
             if outcome is None:
                 outcome={"status":"failed","stage":stage,"reason":"unexpected"}
             outcome["retry_times"]=retry_times
+            if bucket_evidence:
+                outcome["bucket_recovery"]=bucket_evidence
             await self._record_collection("poll_end",poll_id,datetime.now(timezone.utc),outcome)
 
 class TwelveCoordinator(DataUpdateCoordinator):
