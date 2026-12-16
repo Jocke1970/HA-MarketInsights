@@ -96,3 +96,12 @@ Back up HA and the MarketInsights data before upgrading. Full restart and browse
 - Diagnostic poll_end bucket_recovery includes target, missing instruments before/after, retry reason/status/failure. No interpolation, time reassignment, ledger reset or changes to frozen rules, 96/96 gate, receipt processing, official lock, or other collectors.
 - Full HA restart and browser refresh. Verify UTC schedule and no duplicate scheduled polling, bucket diagnostics, retry budget, existing sensors and normal Championship delta mode. A preexisting gap must age out naturally. Actual HA scheduler and provider behavior remain acceptance tests; five-minute offset is a mitigation, not a guarantee.
 - Cosmetic changes deferred.
+
+## 2026.12.0b20 — UI & UX polish
+
+- One compact Market Focus / Stock Focus toolbar; icon for existing manual-override reset, expandable information preserving provider-only and attention-not-signal caveats. Stock controls only when stocks are present.
+- Country flags alongside accessible market names; compact instrument tiles capped at 250px, left aligned, responsive grid. Expanded groups with one or two instruments can share a row on wide screens; three or more span the row. Full-width selected detail chart retained.
+- Mini-chart colour follows first-to-last visible observation for every category (flat neutral); previous-close percentages keep their own reference and colour.
+- Remove redundant Championship expander from Overview and Crypto; full Championship workspace remains, Technical Analysis remains an expander.
+- Persistent preseason label follows backend mode; catch-up progress uses actual season-table start, calculated cutoff and target. Missing/invalid timing shows progress without fabricated percentage.
+- No backend, collector, persistence, strategy, frozen rules or official activation changes. Frontend regression tests and version sync; HA desktop/narrow layout and click behaviour remain runtime acceptance tests.

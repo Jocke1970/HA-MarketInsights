@@ -65,7 +65,9 @@ assert.equal(c.coinIcon(idx),"");
 
 const tiny=c.axisScale([1e-18,1.1e-18]);assert.ok(tiny.hi-tiny.lo<1e-17);assert.match(c.axisGrid(tiny),/e-18/);
 
-c.sparkPoints[idx]=[{t:0,v:100},{t:900000,v:101}];assert.match(c.sparkline(idx),/#fa778a/);
+c.sparkPoints[idx]=[{t:0,v:100},{t:900000,v:101}];assert.match(c.sparkline(idx),/#48dcb6/);assert.match(c.trend(idx),/class="trend down"/);
+c.sparkPoints[idx]=[{t:0,v:101},{t:900000,v:100}];assert.match(c.sparkline(idx),/#fa778a/);
+c.sparkPoints[idx]=[{t:0,v:100},{t:900000,v:100}];assert.match(c.sparkline(idx),/#91a5bd/);
 c.sparkPoints[stock]=[{t:0,v:100},{t:1800000,v:101},{t:200000000,v:102},{t:201800000,v:103}];assert.equal((c.sparkline(stock).match(/<polyline/g)||[]).length,2);
 
 // Forex is a compact independent header, not a market tile or tab.
@@ -184,3 +186,37 @@ assert.throws(()=>f.validateChampCurve({...data,run_id:"wrong"}));
 assert.throws(()=>f.validateChampCurve({...data,points:points.slice(1)}));
 f.champPeriod="week";assert.doesNotMatch(f.champCurve(),/<polyline/);
 }
+
+
+// b20: independently colour visible trends, retain previous-close references.
+c.sparkPoints[gold]=[{t:0,v:100},{t:900000,v:99}];
+assert.match(c.sparkline(gold),/#fa778a/);assert.match(c.trend(gold),/class="trend up"/);
+c.sparkPoints[intl]=[{t:0,v:99},{t:900000,v:100}];assert.match(c.sparkline(intl),/#48dcb6/);
+{
+const f=new Card();f.marketMode="all";
+f._hass=c._hass;f.config=c.config;
+f.marketGroups=()=>[{key:"SE",label:"Sweden",summary:"1 closed",ids:[idx],pinned:false},{key:"US",label:"USA",summary:"3 open",ids:[stock,stock,stock],pinned:false}];
+const html=f.marketFocus([idx,stock],stock);
+assert.match(html,/🇸🇪/);assert.match(html,/🇺🇸/);
+assert.equal((html.match(/class="focus-toolbar"/g)||[]).length,1);
+assert.match(html,/data-stock-focus/);assert.match(html,/data-market-reset/);
+assert.match(html,/class="focus-help muted" hidden/);
+assert.match(html,/class="focus-market"><div/);assert.match(html,/class="focus-market focus-wide"/);
+assert.match(html,/focus-assets/);
+f.open.add("market-focus-info");assert.match(f.marketFocus([idx],idx),/aria-expanded="true" title="Market and stock focus information"/);
+assert.doesNotMatch(f.marketFocus([idx],idx),/data-stock-focus/);
+}
+{
+const f=new Card(),start="2026-12-06T00:00:00Z",current="2026-12-07T00:00:00Z",target="2026-12-10T00:00:00Z";
+f.champPeriod="season";
+const s={state:"catching_up",attributes:{mode:"persistent_preseason",as_of:current,target_as_of:target,tables:{season:{start,as_of:current,standings:[{strategy:"cash_only",rank:1,return_pct:0,equity:10000}]}}}};
+f.preseason=()=>s;assert.match(f.championship(),/PERSISTENT PRESEASON/);assert.doesNotMatch(f.championship(),/RECORDED REPLAY/);
+assert.match(f.champCatchup(s),/96 \/ 384 intervals/);assert.match(f.champCatchup(s),/aria-valuenow="25"/);
+assert.doesNotMatch(f.champCatchup({...s,attributes:{as_of:current,target_as_of:target}}),/role="progressbar"/);
+assert.equal(f.champCatchup({...s,state:"active"}),"");
+s.attributes.mode="recorded_replay";assert.match(f.championship(),/RECORDED REPLAY/);
+}
+const source=fs.readFileSync("custom_components/market_insights/www/market-insights-card.js","utf8");
+assert.doesNotMatch(source,/section\("strategy","Strategy Championship"/);
+assert.match(source,/\.focus-assets>\.asset\{[^}]*max-width:250px/);
+assert.match(source,/\.focus-market\.focus-wide\{grid-column:1\/-1\}/);
