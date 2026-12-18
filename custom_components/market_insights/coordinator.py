@@ -48,6 +48,7 @@ class MarketCoordinator(DataUpdateCoordinator):
         self.watchlist = normalize(entry.options.get("watchlist", []), self.coins)
         self.all_coins = list(dict.fromkeys([*self.coins, *self.watchlist]))
         self.usd_quotes = {}
+        self.chart_currency = None
         self.last_received = None
         self.inserted = 0
         self.preseason = {"status":"waiting"}
@@ -86,6 +87,11 @@ class MarketCoordinator(DataUpdateCoordinator):
 
     async def async_initialize(self):
         self.store = await self.hass.async_add_executor_job(QuoteStore, self.hass.config.path(DOMAIN))
+        try:
+            from .chart_currency import ChartCurrencyStore
+            self.chart_currency = await self.hass.async_add_executor_job(ChartCurrencyStore, self.hass.config.path(DOMAIN))
+        except Exception:
+            _LOGGER.warning("Chart currency storage unavailable; collection continues", exc_info=True)
         try:
             from .collection_diagnostics import CollectionDiagnostics
             self.collection_diagnostics = await self.hass.async_add_executor_job(
@@ -184,6 +190,11 @@ class MarketCoordinator(DataUpdateCoordinator):
             if self.stock_discovery and (self.stock_discovery_task is None or self.stock_discovery_task.done()):
                 from .stock_watchlist import configured_symbols
                 self.stock_discovery_task=self.entry.async_create_background_task(self.hass,self.stock_discovery.refresh(configured_symbols(self.entry.options)),"market_insights_stock_discovery")
+            if self.chart_currency is not None:
+                try:
+                    await self.hass.async_add_executor_job(self.chart_currency.append, quotes)
+                except Exception:
+                    _LOGGER.warning("Chart currency write failed; primary ledger unaffected", exc_info=True)
             return live
         except AuthenticationError as exc:
             outcome={"status":"failed","stage":stage,"reason":"authentication"}

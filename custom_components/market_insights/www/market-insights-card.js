@@ -117,16 +117,43 @@ class MarketInsightsCard extends HTMLElement {
   ledgerSeries(id){
     const attrs=this._hass?.states[id]?.attributes||{},instrument=attrs.instrument_id,currency=this.displayUnit(id);
     if(typeof instrument!=="string"||attrs.international_equity===true)return null;
-    if(instrument.startsWith("crypto:")&&currency==="SEK"&&(!attrs.source||attrs.source==="coingecko"))return {instrument,currency,source:"coingecko"};
-    if((instrument.startsWith("equity:XNAS:")||instrument.startsWith("fx:"))&&currency===this.unit(id)&&(!attrs.source||attrs.source==="twelve_data"))return {instrument,currency,source:"twelve_data"};
+    if(instrument.startsWith("crypto:")&&["SEK","USD"].includes(currency)&&(!attrs.source||attrs.source==="coingecko"))return {instrument,currency,source:"coingecko",storage:currency==="USD"?"chart_currency":"quote_ledger"};
+    if((instrument.startsWith("equity:XNAS:")||instrument.startsWith("fx:"))&&(!attrs.source||attrs.source==="twelve_data")){
+      if(currency===this.unit(id))return {instrument,currency,source:"twelve_data",storage:"quote_ledger"};
+      if(instrument.startsWith("equity:XNAS:")&&currency==="SEK"&&this.unit(id)==="USD")return {instrument,currency,source:"twelve_data",storage:"quote_ledger",converted:true};
+    }
     return null;
+  }
+  dailySeries(id){
+    const a=this._hass?.states[id]?.attributes||{},instrument=a.instrument_id,currency=this.displayUnit(id);
+    if(typeof instrument!=="string")return null;
+    if((a.international_equity===true&&a.source==="easy_stock"&&currency===this.unit(id))||(instrument.startsWith("index:")&&a.source==="easy_stock"&&currency==="pts")||(instrument.startsWith("equity:XNAS:")&&a.equity_mode==="hybrid"&&a.source==="twelve_data"&&currency==="USD"))return {instrument,currency};
+    return null;
+  }
+  validateDailyHistory(data,series,hours){
+    const dateStamp=d=>typeof d==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d?Date.parse(d):NaN;
+    if(data?.schema!==1||data.storage!=="daily_cache"||data.source!=="easy_stock"||data.resolution!=="exchange_daily"||data.instrument_id!==series.instrument||data.currency!==series.currency||data.hours!==hours||data.adjustment_status!=="unknown"||data.identity_status!=="unverified_exchange_and_type"||!Array.isArray(data.points)||data.point_count!==data.points.length)throw Error("Unexpected daily series");
+    const start=dateStamp(data.start_date),end=dateStamp(data.end_date_exclusive),c=data.coverage;
+    if(!Number.isFinite(start)||!Number.isFinite(end)||end-start!==hours*3600000||c?.basis!=="reference_weekdays_not_exchange_calendar"||!Number.isSafeInteger(c.expected)||c.expected<0||c.expected>hours/24||c.observed!==data.points.length||c.observed>c.expected)throw Error("Invalid daily coverage");
+    let previous=-Infinity;
+    const points=data.points.map(p=>{
+      const t=dateStamp(p?.date),v=p?.close,weekday=new Date(t).getUTCDay();
+      if(!Number.isFinite(t)||t<start||t>=end||t<=previous||weekday===0||weekday===6||typeof v!=="number"||!Number.isFinite(v)||v<=0)throw Error("Invalid daily observation");
+      previous=t;return {t,v,day:p.date};
+    });
+    return {points,coverage:{daily:true,expected:c.expected,count:c.observed,resolution:"exchange_daily"}};
   }
   validateLedgerHistory(data,series,hours){
     const resolution=hours>168?"last_per_utc_hour":"observed";
-    if(data?.schema!==1||data.storage!=="quote_ledger"||data.instrument_id!==series.instrument||data.currency!==series.currency||data.source!==series.source||data.hours!==hours||data.resolution!==resolution)throw Error("Unexpected local series");
+    if(data?.schema!==1||data.storage!==(series.storage||"quote_ledger")||data.instrument_id!==series.instrument||data.currency!==series.currency||data.source!==series.source||data.hours!==hours||data.resolution!==resolution)throw Error("Unexpected local series");
     const start=Date.parse(data.start),end=Date.parse(data.end),first=Date.parse(data.first_observed_at),last=Date.parse(data.last_observed_at);
     if(!Number.isFinite(start)||!Number.isFinite(end)||end-start!==hours*3600000||!Array.isArray(data.points)||!Number.isSafeInteger(data.sample_count)||data.sample_count<0||data.sample_count>60000||data.point_count!==data.points.length||data.sample_count<data.point_count)throw Error("Invalid local coverage");
     if(resolution==="observed"&&data.sample_count!==data.point_count)throw Error("Invalid raw sample count");
+    const conv=data.conversion,cadence=data.coverage;
+    if(series.converted){
+      if(conv?.method!=="prior_observed_fx"||conv.native_currency!=="USD"||conv.pair!=="USD/SEK"||conv.max_age_minutes!==60||conv.matched_count!==data.sample_count||!Number.isSafeInteger(conv.input_count)||conv.input_count<conv.matched_count||conv.input_count>60000)throw Error("Invalid FX conversion");
+    }else if(conv!==undefined)throw Error("Unexpected FX conversion");
+    if(cadence!==undefined&&(cadence.basis!=="utc_completed_buckets_current_cadence"||!Number.isSafeInteger(cadence.expected)||cadence.expected<0||!Number.isSafeInteger(cadence.observed)||cadence.observed<0||cadence.observed>cadence.expected||cadence.observed>data.sample_count||typeof cadence.interval_minutes!=="number"||!Number.isFinite(cadence.interval_minutes)||cadence.interval_minutes<=0))throw Error("Invalid bucket coverage");
     if(!data.points.length){
       if(data.sample_count!==0||data.first_observed_at!==null||data.last_observed_at!==null)throw Error("Invalid empty history");
       return {points:[],coverage:null};
@@ -137,27 +164,48 @@ class MarketInsightsCard extends HTMLElement {
       const t=Date.parse(p?.t),receipt=Date.parse(p?.received_at),v=p?.v;
       if(!Number.isFinite(t)||!Number.isFinite(receipt)||t<first||t>last||receipt<t||receipt>end||t<=previous||typeof v!=="number"||!Number.isFinite(v)||v<=0)throw Error("Invalid local observation");
       if(resolution==="last_per_utc_hour"&&Math.floor(t/3600000)===Math.floor(previous/3600000))throw Error("Duplicate UTC hour");
+      if(series.converted){
+        const fx=Date.parse(p.fx_observed_at),fxReceipt=Date.parse(p.fx_received_at);
+        if(!Number.isFinite(fx)||!Number.isFinite(fxReceipt)||fx>t||t-fx>3600000||fxReceipt<fx||fxReceipt>receipt||typeof p.native_v!=="number"||typeof p.fx_rate!=="number"||!Number.isFinite(p.native_v)||!Number.isFinite(p.fx_rate)||p.native_v<=0||p.fx_rate<=0||Math.abs(p.native_v*p.fx_rate/v-1)>1e-10||!Number.isFinite(p.native_v*p.fx_rate))throw Error("Invalid historical FX evidence");
+      }
       previous=t;
       return {t,v};
     });
     if(points.at(-1).t!==last||(resolution==="observed"&&points[0].t!==first)||(resolution==="last_per_utc_hour"&&Math.floor(points[0].t/3600000)!==Math.floor(first/3600000)))throw Error("Invalid projected bounds");
-    return {points,coverage:{first,last,start,end,count:data.sample_count,resolution}};
+    return {points,coverage:{first,last,start,end,count:data.sample_count,resolution,conversion:conv,cadence}};
   }
   historyCoverageText(){
     const c=this.historyCoverage;
     if(!c||!this.history.length)return "";
-    return " · "+c.count+" lagrade observationer · "+this.localTime(new Date(c.first).toISOString())+" – "+this.localTime(new Date(c.last).toISOString());
+    if(c.daily)return " · "+c.count+"/"+c.expected+" referensvardagar (ej börskalender) · prisjustering okänd";
+    let label=" · "+c.count+" lagrade observationer · "+this.localTime(new Date(c.first).toISOString())+" – "+this.localTime(new Date(c.last).toISOString());
+    if(c.cadence)label+=" · "+c.cadence.observed+"/"+c.cadence.expected+" avslutade UTC-intervall ("+c.cadence.interval_minutes+" min, nuvarande intervall)";
+    if(c.conversion)label+=" · FX-matchning "+c.conversion.matched_count+"/"+c.conversion.input_count;
+    return label;
   }
   async loadHistory(force=false){
     if(this.external&&this.coinId(this.selected)){if(force)this.externalHistory();return;}
     if(!this.selected||!this._hass)return;
-    if(this._hass.states[this.selected]?.attributes?.international_equity===true&&this.period>=720)return this.easyStockHistory(force);
-    if(this.category(this.selected)==="Indices"&&this._hass.states[this.selected]?.attributes?.source==="easy_stock"&&this.period>=720)return this.easyStockHistory(force);
     const id=this.selected, unit=this.displayUnit(id), hours=this.period, stamp=this._hass.states[id]?.attributes.received_at||this._hass.states[id]?.last_updated;
-    const series=this.ledgerSeries(id),key=[id,hours,stamp,unit,series?.source||"recorder"].join("|");if(!force&&key===this.historyKey)return;
+    const series=this.ledgerSeries(id),daily=hours>=720?this.dailySeries(id):null,key=[id,hours,stamp,unit,daily?"daily":series?.source||"recorder"].join("|");if(!force&&key===this.historyKey)return;
     const recorderSource=(this._hass.states[id]?.attributes?.international_equity===true||["Indices","Commodities"].includes(this.category(id)))?"HA Recorder · source snapshots":"HA Recorder";
     this.historyKey=key;const request=++this.request;this.loading=true;this.error="";this.history=[];this.historyCoverage=null;this.historyResolution="observed";this.historySource=series?"MarketInsights SQLite":recorderSource;this.render();
     try{
+      const dailyFallback=daily?" · dagshistorik saknas":"";
+      if(daily){
+        try{
+          const query=new URLSearchParams({instrument_id:daily.instrument,currency:unit,hours:String(hours)});
+          const result=await this._hass.callApi("GET","market_insights/daily_chart?"+query.toString());
+          if(request!==this.request||unit!==this.displayUnit(id))return;
+          const local=this.validateDailyHistory(result,daily,hours);
+          if(local.points.length>=2){
+            this.history=local.points;this.historyCoverage=local.coverage;this.historyResolution="exchange_daily";
+            this.historySource="Easy Stock · dagliga priser (börsdatum; identitet ej verifierad)";
+            return;
+          }
+        }catch(e){if(request!==this.request||unit!==this.displayUnit(id))return;}
+        this.historySource=recorderSource+dailyFallback;
+      }
       if(series){
         try{
           const query=new URLSearchParams({instrument_id:series.instrument,currency:unit,hours:String(hours)});
@@ -166,11 +214,11 @@ class MarketInsightsCard extends HTMLElement {
           const local=this.validateLedgerHistory(result,series,hours);
           if(local.points.length>=2){
             this.history=local.points;this.historyCoverage=local.coverage;this.historyResolution=local.coverage.resolution;
-            this.historySource="MarketInsights SQLite · "+series.source+(hours>168?" · sista observationen per UTC-timme":"");
+            this.historySource="MarketInsights SQLite · "+series.source+(series.converted?" · historisk USD/SEK":series.storage==="chart_currency"?" · direkt USD-cache":"")+(hours>168?" · sista observationen per UTC-timme":"")+dailyFallback;
             return;
           }
         }catch(e){if(request!==this.request||unit!==this.displayUnit(id))return;}
-        this.historySource=recorderSource+" · SQLite saknar grafunderlag";
+        this.historySource=recorderSource+" · SQLite saknar grafunderlag"+dailyFallback;
       }
       const end=new Date(),start=new Date(end.getTime()-hours*3600000);
       const path="history/period/"+encodeURIComponent(start.toISOString())+"?filter_entity_id="+encodeURIComponent(id)+"&end_time="+encodeURIComponent(end.toISOString());
@@ -184,19 +232,6 @@ class MarketInsightsCard extends HTMLElement {
     const points=new Map();
     for(const row of Array.isArray(rows)?rows:[]){if(!Array.isArray(row)||typeof row[0]!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(row[0])||typeof row[1]!=="number"||!Number.isFinite(row[1])||row[1]<=0)continue;const t=Date.parse(row[0]+"T00:00:00Z");if(!Number.isFinite(t)||new Date(t).toISOString().slice(0,10)!==row[0]||t<start||t>end)continue;points.set(t,{t,v:row[1],day:row[0]});}
     return [...points.values()].sort((a,b)=>a.t-b.t);
-  }
-  async easyStockHistory(force=false){
-    const id=this.selected,a=this._hass.states[id]?.attributes||{},symbol=a.symbol,hours=this.period;
-    const key=[id,hours,a.received_at,"easy_stock_daily"].join("|");if(!force&&this.historyKey===key)return;
-    this.historyKey=key;const request=++this.request;this.loading=true;this.error="";this.history=[];this.historyCoverage=null;this.historyResolution="exchange_daily";this.historySource="Easy Stock · daily series (exchange date)";this.render();
-    try{
-      const international=a.international_equity===true;
-      const data=await this._hass.callApi("GET",international?"market_insights/international_history?symbol="+encodeURIComponent(a.provider_symbol):"easy_stock/history?symbol="+encodeURIComponent(symbol));
-      if(request!==this.request)return;
-      if(data.symbol!==(international?a.provider_symbol:symbol)||(international&&data.currency!==this.unit(id)))throw Error("Unexpected symbol or currency");
-      const end=Date.now();this.history=this.dailyIndexPoints(data.history,end-hours*3600000,end);
-    }catch(e){if(request!==this.request)return;this.error="Easy Stock-dagshistorik saknas. Prova 24H / 7D via Recorder.";this.historyKey="";}
-    finally{if(request===this.request){this.loading=false;this.render();}}
   }
   choose(id){if(id===this.selected&&this.detailOpen){this.detailOpen=false;this.chartPanel=null;this.request++;this.render();return;}this.detailOpen=true;this.selected=id;if(!this.coinId(id))this.external=false;this.history=[];this.historyKey="";this.loadHistory(true);this.render();}
   range(h){if(h===this.period)return;this.period=h;this.customStart="";this.customEnd="";this.history=[];this.historyKey="";this.loadHistory(true);this.loadTrends();this.render();}

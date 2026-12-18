@@ -266,12 +266,12 @@ assert.match(source,/\.focus-market\.focus-wide\{grid-column:1\/-1\}/);
   assert.equal(f.history.length,1);
   assert.equal(f.historyCoverageText(),"");
   f.historyCurrency="USD";
-  assert.equal(f.ledgerSeries(id),null);
+  assert.equal(f.ledgerSeries(id).storage,"chart_currency");
   const oldCount=calls.length;
   await f.loadHistory(true);
-  assert.equal(calls.length,oldCount+1);
+  assert.equal(calls.length,oldCount+2);
   assert.match(calls.at(-1),/^history\/period\//);
-  assert.equal(f.historySource,"HA Recorder");
+  assert.match(f.historySource,/HA Recorder.*SQLite/);
   f.historyCurrency="SEK";
   // A stale local response cannot overwrite a later currency/selection request.
   let complete;
@@ -356,3 +356,35 @@ assert.match(source,/\.focus-market\.focus-wide\{grid-column:1\/-1\}/);
   assert.equal(f.chartHit(d,d.x(d.entries[1].u)).entry.point.day,"2026-12-14");
   console.log("Trading-time and gap regressions passed");
 }
+
+// b21-dev3: completed exchange-date cache, source fallback and causal conversion.
+(async()=>{
+  const f=new Card();f.render=()=>{};
+  const id="sensor.marketinsights_aapl_price";
+  f._hass={states:{[id]:state(id,100,{instrument_id:"equity:XNAS:AAPL",symbol:"AAPL",source:"twelve_data",equity_mode:"hybrid",unit_of_measurement:"USD",price_sek:1000})}};
+  f.selected=id;f.period=720;f.historyCurrency="USD";
+  const data={schema:1,storage:"daily_cache",source:"easy_stock",resolution:"exchange_daily",instrument_id:"equity:XNAS:AAPL",currency:"USD",hours:720,start_date:"2026-11-18",end_date_exclusive:"2026-12-18",identity_status:"unverified_exchange_and_type",adjustment_status:"unknown",coverage:{basis:"reference_weekdays_not_exchange_calendar",expected:22,observed:2},point_count:2,points:[{date:"2026-12-16",close:99},{date:"2026-12-17",close:100}]};
+  const daily=f.dailySeries(id);
+  assert.equal(f.validateDailyHistory(data,daily,720).points.length,2);
+  assert.throws(()=>f.validateDailyHistory({...data,currency:"SEK"},daily,720));
+  assert.throws(()=>f.validateDailyHistory({...data,points:[data.points[0],{date:"2026-12-18",close:100}]},daily,720));
+  let calls=[];
+  f._hass.callApi=async(method,path)=>{calls.push(path);return data;};
+  await f.loadHistory(true);
+  assert.equal(calls.length,1);assert.match(calls[0],/daily_chart/);
+  assert.equal(f.historyResolution,"exchange_daily");
+  assert.match(f.historyCoverageText(),/2\/22 referensvardagar/);
+  f._hass.callApi=async(method,path)=>{calls.push(path);if(path.includes("market_insights/"))throw Error("Unavailable");return [[]];};
+  await f.loadHistory(true);
+  assert.match(calls.at(-1),/^history\/period\//);
+  assert.match(f.historySource,/dagshistorik saknas/);
+  f.historyCurrency="SEK";assert.equal(f.dailySeries(id),null);
+  const series=f.ledgerSeries(id);assert.equal(series.converted,true);
+  const end=Date.now(),start=end-24*3600000,stamp=t=>new Date(t).toISOString();
+  const t=end-3600000;
+  const point={t:stamp(t),received_at:stamp(t+60000),v:1000,native_v:100,fx_rate:10,fx_observed_at:stamp(t-600000),fx_received_at:stamp(t-300000)};
+  const converted={schema:1,storage:"quote_ledger",source:"twelve_data",instrument_id:series.instrument,currency:"SEK",resolution:"observed",hours:24,start:stamp(start),end:stamp(end),first_observed_at:point.t,last_observed_at:point.t,sample_count:1,point_count:1,conversion:{method:"prior_observed_fx",pair:"USD/SEK",native_currency:"USD",max_age_minutes:60,input_count:2,matched_count:1},points:[point]};
+  assert.equal(f.validateLedgerHistory(converted,series,24).coverage.conversion.matched_count,1);
+  assert.throws(()=>f.validateLedgerHistory({...converted,points:[{...point,fx_received_at:stamp(end)}]},series,24));
+  console.log("Daily and currency frontend regressions passed");
+})().catch(err=>{console.error(err);process.exitCode=1;});

@@ -29,11 +29,19 @@ class LocalHistoryView(HomeAssistantView):
             if hours not in PERIODS or source is None:
                 raise ValueError("Unsupported history request")
         except (KeyError, ValueError, TypeError, OverflowError):
-            return self.json({"error": "Invalid range, instrument or native currency"}, status_code=400)
+            return self.json({"error": "Invalid range, instrument or currency"}, status_code=400)
+        path = coordinator.store.path
+        if instrument.startswith("crypto:") and currency == "USD":
+            cache = getattr(coordinator, "chart_currency", None)
+            if cache is None:
+                return self.json({"error": "Chart currency history unavailable"}, status_code=503)
+            path = cache.path
+        cadence = getattr(coordinator, "collection_interval", None)
+        interval = cadence.total_seconds() / 60 if cadence is not None else None
         try:
             result = await hass.async_add_executor_job(
-                read_local_history, coordinator.store.path, instrument, currency,
-                source, hours, datetime.now(timezone.utc),
+                read_local_history, path, instrument, currency,
+                source, hours, datetime.now(timezone.utc), interval,
             )
         except (ValueError, TypeError, ArithmeticError, OSError, sqlite3.Error):
             return self.json({"error": "Local quote history unavailable"}, status_code=503)

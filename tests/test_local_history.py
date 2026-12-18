@@ -31,13 +31,17 @@ class LocalHistoryTests(unittest.TestCase):
                    "stock_watchlist": [{"symbol": "AVGO", "name": "Broadcom", "mic_code": "XNGS"}]}
         self.assertEqual(enabled_series(["bitcoin", "pieverse"], options), {
             ("crypto:bitcoin", "SEK"): "coingecko",
+            ("crypto:bitcoin", "USD"): "coingecko",
             ("crypto:pieverse", "SEK"): "coingecko",
+            ("crypto:pieverse", "USD"): "coingecko",
             ("fx:USD:SEK", "SEK"): "twelve_data",
             ("equity:XNAS:AAPL", "USD"): "twelve_data",
+            ("equity:XNAS:AAPL", "SEK"): "twelve_data",
             ("equity:XNAS:AVGO", "USD"): "twelve_data",
+            ("equity:XNAS:AVGO", "SEK"): "twelve_data",
         })
         self.assertEqual(enabled_series(["bitcoin"], {"twelve_key": " "}),
-                         {("crypto:bitcoin", "SEK"): "coingecko"})
+                         {("crypto:bitcoin", "SEK"): "coingecko", ("crypto:bitcoin", "USD"): "coingecko"})
 
     def test_boundaries_identity_receipt_and_read_only(self):
         start = self.now - timedelta(hours=24)
@@ -132,7 +136,7 @@ class LocalHistoryAPITests(unittest.IsolatedAsyncioTestCase):
 
         for query in (
             {"instrument_id": "crypto:ethereum", "currency": "SEK", "hours": "24"},
-            {"instrument_id": "crypto:bitcoin", "currency": "USD", "hours": "24"},
+            {"instrument_id": "crypto:bitcoin", "currency": "EUR", "hours": "24"},
             {"instrument_id": "crypto:bitcoin", "currency": "SEK", "hours": "25"},
             {"instrument_id": "crypto:bitcoin", "currency": "SEK"},
         ):

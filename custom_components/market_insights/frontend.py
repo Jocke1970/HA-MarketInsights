@@ -21,6 +21,8 @@ async def async_register_frontend(hass):
     hass.http.register_view(MarketHistoryView())
     from .local_history_api import LocalHistoryView
     hass.http.register_view(LocalHistoryView())
+    from .daily_chart_api import DailyChartView
+    hass.http.register_view(DailyChartView())
     from .backtest_api import BacktestView
     hass.http.register_view(BacktestView())
     from .watchlist_api import WatchlistView
