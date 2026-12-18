@@ -41,8 +41,9 @@ data is neither migrated nor purged.
 
 ## b21 follow-up
 
-- dev2: distinguish actual missing samples from nontrading periods; compressed
-  observation-time view with matching axes/crosshair. Do not conceal data gaps.
+- dev2: implemented calendar/reference trading-time detail axes, shaded gap
+  markers and matching crosshair/labels; see [session charts](session-charts.md).
+  Reference schedules are not verified historical exchange calendars.
 - dev3: verified daily-close series for longer periods where available, currency
   provenance and coverage diagnostics. Keep adjusted/unadjusted and sample/close
   semantics explicit.

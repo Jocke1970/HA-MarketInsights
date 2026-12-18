@@ -284,3 +284,75 @@ assert.match(source,/\.focus-market\.focus-wide\{grid-column:1\/-1\}/);
   assert.equal(f.history[0].v,777);
   console.log("Local history frontend regressions passed");
 })().catch(err=>{console.error(err);process.exitCode=1;});
+
+// b21-dev2: real points share a single timeline for chart, axis and pointer.
+{
+  const f=new Card();f.render=()=>{};
+  const us="sensor.us_stock",jp="sensor.jp_stock",btc2="sensor.btc",fx2="sensor.fx",hk="sensor.hk_index";
+  f._hass={states:{
+    [us]:state(us,100,{instrument_id:"equity:XNAS:AVGO",market_id:"US",interval_minutes:30,unit_of_measurement:"USD"}),
+    [jp]:state(jp,100,{instrument_id:"equity:XTKS:7203",market_id:"JP",interval_minutes:15,unit_of_measurement:"JPY"}),
+    [btc2]:state(btc2,100,{instrument_id:"crypto:bitcoin",coin_id:"bitcoin",interval_minutes:15,unit_of_measurement:"SEK"}),
+    [fx2]:state(fx2,100,{instrument_id:"fx:USD:SEK",interval_minutes:30,unit_of_measurement:"SEK"}),
+    [hk]:state(hk,100,{instrument_id:"index:^HSI",market_id:"HK",interval_minutes:15,unit_of_measurement:"pts"}),
+  }};
+  const H=3600000,M=60000,p=(t,v=100)=>({t:Date.parse(t),v});
+  const bars=(start,end,step=30*M)=>{
+    const rows=[];for(let t=Date.parse(start);t<=Date.parse(end);t+=step)rows.push({t,v:100+rows.length/10});
+    return rows;
+  };
+  const full=[...bars("2026-12-11T14:30:00Z","2026-12-11T21:00:00Z"),...bars("2026-12-14T14:30:00Z","2026-12-14T21:00:00Z")];
+  const initial=JSON.stringify(full);
+  const cal=f.chartTimeline(us,full,"calendar","observed"),tr=f.chartTimeline(us,full,"trading","observed");
+  assert.equal(cal.gaps.length,1);assert.equal(tr.gaps.length,1);
+  assert.equal(tr.gaps[0].kind,"outside");assert.equal(tr.gaps[0].regular,0);assert.equal(tr.segments.length,2);
+  assert.ok(Math.abs((cal.gaps[0].end-cal.gaps[0].start)/cal.span-.8343949)<.001);
+  assert.ok((tr.gaps[0].end-tr.gaps[0].start)/tr.span<.04);
+  assert.equal(tr.gaps[0].end-tr.gaps[0].start,30*M);
+  assert.equal(tr.entries.length,full.length);assert.equal(JSON.stringify(full),initial);
+  const middle=tr.x((tr.gaps[0].start+tr.gaps[0].end)/2);
+  assert.equal(f.chartHit(tr,middle).gap.kind,"outside");
+  for(const entry of tr.entries)assert.equal(f.chartHit(tr,tr.x(entry.u)).entry.point.t,entry.point.t);
+  for(const label of f.chartAxisLabels(tr,t=>String(t))){
+    assert.ok(tr.entries.some(e=>e.point.t===Number(label.label)&&tr.x(e.u)===label.x));
+  }
+  f.selected=us;f.history=full;f.period=168;
+  assert.match(f.chart(),/data-chart-gap="outside"/);assert.match(f.chart(),/Handelstid/);
+  assert.equal((f.chart().match(/<polyline/g)||[]).length,2);
+  assert.match(f.chartTimeControls(),/data-chart-time="trading" class="active"/);
+  f.setChartTime("calendar");assert.match(f.chartTimeControls(),/data-chart-time="calendar" class="active"/);
+  assert.match(f.chart(),/Kalendertid/);f.setChartTime("trading");
+  // A full missing weekday remains at real reference-session duration.
+  const interrupted=[p("2026-12-11T21:00:00Z"),p("2026-12-15T14:30:00Z")];
+  const missing=f.chartTimeline(us,interrupted,"trading","observed").gaps[0];
+  assert.equal(missing.kind,"missing");assert.equal(missing.regular,6.5*H);assert.equal(missing.end-missing.start,7*H);
+  assert.equal(f.chartTimeline(us,[p("2026-12-14T15:00:00Z"),p("2026-12-14T18:00:00Z")],"trading","observed").gaps[0].compressed,false);
+  // An extended-hours endpoint does not authorize compressing that interval.
+  const ext=f.chartTimeline(us,[p("2026-12-14T10:00:00Z"),p("2026-12-14T14:30:00Z")],"trading","observed").gaps[0];
+  assert.equal(ext.kind,"unknown");assert.equal(ext.compressed,false);
+  // US DST changes independently of European DST.
+  const dst=f.regularWindows(us,Date.parse("2026-03-06T00:00:00Z"),Date.parse("2026-03-10T00:00:00Z"));
+  assert.ok(dst.some(w=>w[0]===Date.parse("2026-03-06T14:30:00Z")));
+  assert.ok(dst.some(w=>w[0]===Date.parse("2026-03-09T13:30:00Z")));
+  const tokyo=f.chartTimeline(jp,[p("2026-12-14T02:30:00Z"),p("2026-12-14T03:30:00Z"),p("2026-12-14T03:45:00Z")],"trading","observed");
+  assert.equal(tokyo.gaps[0].kind,"outside");assert.equal(tokyo.gaps[0].off,H);assert.equal(tokyo.gaps[0].end-tokyo.gaps[0].start,15*M);
+  const hkg=f.chartTimeline(hk,[p("2026-12-14T04:00:00Z"),p("2026-12-14T05:00:00Z")],"trading","observed");
+  assert.equal(hkg.gaps[0].kind,"outside");
+  // No hidden outages for continuously trading crypto, or unverified FX sessions.
+  const gapPts=[p("2026-12-14T00:00:00Z"),p("2026-12-14T00:15:00Z"),p("2026-12-14T04:15:00Z"),p("2026-12-14T04:30:00Z")];
+  const continuous=f.chartTimeline(btc2,gapPts,"trading","observed");
+  assert.equal(continuous.mode,"calendar");assert.equal(continuous.gaps[0].kind,"missing");assert.equal(continuous.gaps[0].end-continuous.gaps[0].start,4*H);assert.equal(continuous.segments.length,2);
+  assert.equal(f.chartTimeline(fx2,gapPts,"trading","observed").gaps[0].kind,"unknown");
+  f.selected=btc2;f.history=gapPts;assert.match(f.chart(),/data-chart-gap="missing"/);assert.equal(f.chartTimeControls(),"");
+  f.sparkPoints[btc2]=gapPts;assert.equal((f.sparkline(btc2).match(/<polyline/g)||[]).length,2);
+  // Last-per-hour samples can be nearly two hours apart despite adjacent occupied buckets.
+  const jitter=[p("2026-12-14T14:01:00Z"),p("2026-12-14T15:59:00Z"),p("2026-12-14T17:10:00Z")];
+  assert.equal(f.chartTimeline(btc2,jitter,"calendar","last_per_utc_hour").gaps.length,1);
+  // Date-only closes preserve real dates and missing weekdays, even over holidays.
+  const dates=["2026-12-11","2026-12-14","2026-12-16"].map((day,i)=>({...p(day+"T00:00:00Z",100+i),day}));
+  const d=f.chartTimeline(us,dates,"trading","exchange_daily");
+  assert.equal(d.gaps[0].kind,"outside");assert.equal(d.gaps[0].split,false);assert.equal(d.gaps[0].end-d.gaps[0].start,24*H);
+  assert.equal(d.gaps[1].kind,"missing");assert.equal(d.gaps[1].split,true);assert.equal(d.segments.length,2);
+  assert.equal(f.chartHit(d,d.x(d.entries[1].u)).entry.point.day,"2026-12-14");
+  console.log("Trading-time and gap regressions passed");
+}
