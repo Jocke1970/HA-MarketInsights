@@ -34,7 +34,7 @@ assert.equal(c.detailOpen,false);
 console.log("Frontend regressions passed");
 
 const idx="sensor.marketinsights_omxs30_index";
-c._hass.states[idx]=state(idx,3359.21,{instrument_id:"index:^OMX",index_name:"OMXS30",symbol:"^OMX",unit_of_measurement:"pts",source:"easy_stock",interval_minutes:15,change_percent:-.097,market_state:"CLOSED",source_entity:"sensor.omx"});
+c._hass.states[idx]=state(idx,3359.21,{instrument_id:"index:^OMX",index_name:"OMXS30",symbol:"^OMX",unit_of_measurement:"pts",source:"easy_stock",interval_minutes:15,change_percent:-.097,market_state:"CLOSED",source_entity:"sensor.omx",received_at:new Date(Date.now()-1000).toISOString(),source_state_updated_at:new Date(Date.now()-2000).toISOString()});
 assert.equal(c.entities().includes(idx),true);
 assert.equal(c.category(idx),"Indices");
 assert.equal(c.displayUnit(idx),"pts");
@@ -87,10 +87,10 @@ c._hass.states[stock].attributes.equity_mode="twelve_data";assert.equal(c.dailyT
 
 c.discoveryType="stock";c.discovery={status:"ok",candidates:[{id:"AMD",symbol:"AMD",name:"AMD",mic_code:"XNGS",price_usd:100,change_session:2,score:70,daily_analysis:{status:"ready",trend:"bullish",last_date:"2026-12-04",indicators:{rsi14:55,return_20_sessions_pct:3}}},{id:"INTC",symbol:"INTC",name:"Intel",mic_code:"XNGS",price_usd:30,change_session:0,score:50}]};assert.match(c.stockDiscoveryWorkspace(),/bullish/);assert.match(c.stockDiscoveryWorkspace(),/not configured/);assert.match(c.stockDiscoveryWorkspace(),/Session score/);
 
-// Compact cards retain both currencies, metadata and chart as final child.
+// Compact cards retain both currencies, visible chart and independent status/trend.
 c.tab="Overview";c.indexPrefs={};c.trends[btc]=2.6;c.trendSpans[btc]=85680000;c.sparkPoints[btc]=[{t:0,v:10},{t:900000,v:12}];
-const compactCard=c.tiles([btc],btc);assert.match(compactCard,/asset compact/);assert.match(compactCard,/asset-currencies/);assert.match(compactCard,/asset-meta/);assert.match(compactCard,/HOLD|NO SIGNAL/);assert.match(compactCard,/SEK/);assert.match(compactCard,/USD/);assert.ok(compactCard.indexOf("asset-meta")<compactCard.indexOf('class="sparkline"'));assert.match(compactCard,/<\/svg><\/button>$/);
-assert.equal(c.visibleEntities().includes(idx),false);assert.match(c.globalBar(),/OMXS30/);c.tab="Indices";assert.equal(c.visibleEntities().includes(idx),true);assert.doesNotMatch(c.tiles([idx],idx),/asset compact/);
+const compactCard=c.tiles([btc],btc);assert.match(compactCard,/asset compact/);assert.match(compactCard,/asset-quote/);assert.match(compactCard,/asset-details/);assert.match(compactCard,/HOLD|NO SIGNAL/);assert.match(compactCard,/SEK/);assert.match(compactCard,/USD/);assert.ok(compactCard.indexOf('class="sparkline"')<compactCard.indexOf("asset-details"));assert.match(compactCard,/session-pill session-open/);
+assert.equal(c.visibleEntities().includes(idx),false);assert.match(c.globalBar(),/OMXS30/);c.tab="Indices";assert.equal(c.visibleEntities().includes(idx),true);assert.match(c.tiles([idx],idx),/asset compact/);
 
 // Hybrid layout keeps source models distinct, hides null rows, and retains zero.
 c._hass.states[stock].attributes.equity_mode="hybrid";c._hass.states[stock].attributes.technical_analysis={status:"warming_up",observations:18,required_observations:96,currency:"USD",timeframe:"30m",missing_session_bins:0,indicators:{rsi14:65,ema20:null},signals:[]};c._hass.states[stock].attributes.daily_analysis={status:"ready",observations:251,required_observations:50,ema200_ready:true,source_entity:"sensor.aapl",trend:"mixed",indicators:{ema200:310.69,return_5_sessions_pct:-1.28,return_20_sessions_pct:2.07}};
@@ -123,7 +123,7 @@ assert.match(staleDiscovery,/result 2026-12-07/);
 assert.match(staleDiscovery,/scan scanning/);
 assert.match(staleDiscovery,/data-discovery-add="AMD" disabled/);
 
-const intl="sensor.test_international_stock";c._hass.states[intl]=state(intl,2500,{instrument_id:"equity:XTKS:7203",international_equity:true,symbol:"7203",provider_symbol:"7203.T",unit_of_measurement:"JPY",source:"easy_stock",equity_mode:"international_daily",market_session_state:"closed",change_percent:1.5,daily_analysis:{currency:"JPY",status:"ready",indicators:{}}});
+const intl="sensor.test_international_stock";c._hass.states[intl]=state(intl,2500,{instrument_id:"equity:XTKS:7203",international_equity:true,symbol:"7203",provider_symbol:"7203.T",unit_of_measurement:"JPY",source:"easy_stock",equity_mode:"international_daily",market_session_state:"closed",market_session_basis:"provider_reported",received_at:new Date(Date.now()-1000).toISOString(),source_state_updated_at:new Date(Date.now()-2000).toISOString(),change_percent:1.5,daily_analysis:{currency:"JPY",status:"ready",indicators:{}}});
 assert.equal(c.entities().includes(intl),true);assert.equal(c.category(intl),"Stocks");assert.equal(c.displayUnit(intl),"JPY");assert.equal(c.displayValue(intl),2500);assert.equal(c.marketStatus(intl),"CLOSED (provider)");assert.equal(c.signalBadge(intl),"");assert.match(c.dailyTechnical(intl),/1D · JPY/);assert.equal(c.trendValue(intl),1.5);
 
 {
@@ -201,7 +201,7 @@ assert.match(html,/🇸🇪/);assert.match(html,/🇺🇸/);
 assert.equal((html.match(/class="focus-toolbar"/g)||[]).length,1);
 assert.match(html,/data-stock-focus/);assert.match(html,/data-market-reset/);
 assert.match(html,/class="focus-help muted" hidden/);
-assert.match(html,/class="focus-market"><div/);assert.match(html,/class="focus-market focus-wide"/);
+assert.match(html,/class="focus-market focus-single"><div/);assert.match(html,/class="focus-market focus-wide"/);
 assert.match(html,/focus-assets/);
 f.open.add("market-focus-info");assert.match(f.marketFocus([idx],idx),/aria-expanded="true" title="Market and stock focus information"/);
 assert.doesNotMatch(f.marketFocus([idx],idx),/data-stock-focus/);
@@ -218,8 +218,9 @@ s.attributes.mode="recorded_replay";assert.match(f.championship(),/RECORDED REPL
 }
 const source=fs.readFileSync("custom_components/market_insights/www/market-insights-card.js","utf8");
 assert.doesNotMatch(source,/section\("strategy","Strategy Championship"/);
-assert.match(source,/\.focus-assets>\.asset\{[^}]*max-width:250px/);
-assert.match(source,/\.focus-market\.focus-wide\{grid-column:1\/-1\}/);
+assert.doesNotMatch(source,/\.focus-assets>\.asset\{[^}]*max-width:250px/);
+assert.match(source,/@container\(min-width:1440px\)\{\.focus-groups\{grid-template-columns:repeat\(4/);
+assert.match(source,/\.focus-market\.focus-full\{grid-column:1\/-1\}/);
 
 // b21-dev1: native-currency detail history reads the persistent ledger, with
 // explicit fallback and strict source/point validation; no history is merged.
@@ -388,3 +389,112 @@ assert.match(source,/\.focus-market\.focus-wide\{grid-column:1\/-1\}/);
   assert.throws(()=>f.validateLedgerHistory({...converted,points:[{...point,fx_received_at:stamp(end)}]},series,24));
   console.log("Daily and currency frontend regressions passed");
 })().catch(err=>{console.error(err);process.exitCode=1;});
+
+// b21-dev4: group summaries and individual cards use identical session evidence.
+{
+  const f=new Card(),now=Date.parse("2026-12-18T16:00:00Z");
+  const stamp=new Date(now-60000).toISOString();
+  const ids=["sensor.se","sensor.jp","sensor.gb","sensor.us","sensor.de","sensor.hk","sensor.bad"];
+  const mk=(id,market,session,extra={})=>state(id,100,{instrument_id:"index:"+id,market_id:market,symbol:id,unit_of_measurement:"pts",source:"easy_stock",received_at:stamp,source_state_updated_at:stamp,interval_minutes:15,provider_status:"ok",market_session_state:session,market_session_basis:"provider_reported",...extra});
+  f._hass={states:{
+    [ids[0]]:mk(ids[0],"SE","closed"),
+    [ids[1]]:mk(ids[1],"JP","closed",{source_state_updated_at:new Date(now-4*3600000).toISOString()}),
+    [ids[2]]:mk(ids[2],"GB","unknown",{market_state:"REGULAR"}),
+    [ids[3]]:mk(ids[3],"US","pre_market"),
+    [ids[4]]:mk(ids[4],"DE","closed_weekend",{source:"yahoo_finance",market_session_basis:"provider_session_bounds"}),
+    [ids[5]]:mk(ids[5],"HK","post_market"),
+    [ids[6]]:mk(ids[6],"US","open",{provider_status:"error"}),
+  }};
+  const group=k=>f.marketGroups(ids,now).find(g=>g.key===k);
+  assert.equal(group("SE").summary,"1 closed");assert.equal(f.marketStatus(ids[0],now),"CLOSED (provider)");
+  assert.equal(group("JP").summary,"1 stale/unknown");assert.equal(f.marketStatus(ids[1],now),"SESSION UNKNOWN · stale");
+  assert.match(f.sessionBadge(ids[1],now),/Senast rapporterat: CLOSED/);
+  assert.equal(group("GB").summary,"1 unknown");assert.equal(f.focusEvidence(ids[2],now),"unknown");
+  assert.match(group("US").summary,/1 pre · 1 unknown/);assert.equal(f.marketStatus(ids[3],now),"PRE-MARKET (provider)");
+  assert.equal(group("DE").summary,"1 outside");assert.equal(f.marketStatus(ids[4],now),"OUTSIDE (reported session)");
+  assert.equal(group("HK").summary,"1 post");assert.match(f.sessionBadge(ids[5],now),/session-extended/);
+  assert.equal(f.focusEvidence(ids[6],now),"unknown");
+  f._hass.states[ids[0]].state="unavailable";
+  assert.equal(group("SE").summary,"1 unavailable");assert.equal(f.marketStatus(ids[0],now),"UNAVAILABLE");
+  assert.match(f.tiles([ids[1]],null,now),/SESSION UNKNOWN · stale/);
+  assert.doesNotMatch(f.tiles([ids[1]],null,now),/>CLOSED \(provider\)</);
+}
+
+// Watchlist: no implicit search, no duplicate/over-capacity mutation, correct
+// type, authoritative POST result survives a temporary reload-related GET error.
+(async()=>{
+  const f=new Card();f.render=()=>{};f.tab="Watchlist";
+  const avgo={id:"AVGO",symbol:"AVGO",name:"Broadcom Inc.",mic_code:"XNGS"};
+  const aapl={id:"AAPL",symbol:"AAPL",name:"Apple"};
+  const zkj={id:"polyhedra-network",symbol:"ZKJ",name:"Polyhedra Network"};
+  const btcRow={id:"bitcoin",symbol:"BTC",name:"Bitcoin"};
+  let calls=[],failRead=false;
+  f._hass={user:{is_admin:true},callApi:async(method,path,body)=>{
+    calls.push({method,path,body});
+    if(method==="POST")return {watchlist:[zkj],stocks:body.action==="add"?[avgo]:[]};
+    if(path.includes("?type=stock"))return {results:[avgo,aapl]};
+    if(path.includes("?type=crypto"))return {results:[btcRow,zkj]};
+    if(failRead)throw Error("Reload in progress");
+    return {watchlist:[zkj],stocks:[],core:["bitcoin"],limit:20,twelve_limit:8,twelve_count:7};
+  }};
+  const initial=f.watchWorkspace();assert.match(initial,/Stocks \/ Aktier/);assert.match(initial,/Sök kryptovalutor/);
+  assert.match(initial,/data-watch-search disabled/);assert.equal(calls.length,0);
+  await f.loadWatchlist();assert.equal(f.watchReady,true);assert.match(f.watchWorkspace(),/1 \/ 20/);
+  assert.equal(calls.length,1);
+  f.setWatchType("stock");assert.equal(calls.length,1);assert.match(f.watchWorkspace(),/Sök aktier/);assert.match(f.watchWorkspace(),/7 \/ 8/);
+  f.watchQuery="A";await f.searchWatch();assert.equal(calls.length,1);
+  f.watchQuery="AVGO";await f.searchWatch();assert.equal(calls.at(-1).path,"market_insights/watchlist?type=stock&query=AVGO");
+  assert.match(f.watchWorkspace(),/Sökresultat/);assert.match(f.watchWorkspace(),/Broadcom Inc/);
+  await f.changeWatch("add","AVGO");assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1).body)),{action:"add",id:"AVGO",type:"stock"});
+  assert.equal(f.watchType,"stock");assert.equal(f.twelveCount,8);assert.match(f.watchWorkspace(),/8 \/ 8/);
+  assert.match(f.watchWorkspace(),/✓ Bevakas/);assert.match(f.watchWorkspace(),/Sparat/);assert.match(f.watchWorkspace(),/data-overview-coin="equity:XNAS:AVGO"/);
+  let count=calls.length;await f.changeWatch("add","AVGO");await f.changeWatch("add","AAPL");assert.equal(calls.length,count);
+  failRead=true;await f.loadWatchlist();assert.equal(f.watchSaved("AVGO"),true);assert.match(f.watchWorkspace(),/Tidigare sparad lista behålls/);
+  await f.changeWatch("remove","AVGO");assert.equal(f.watchSaved("AVGO"),false);assert.equal(f.twelveCount,7);
+  f.setWatchType("crypto");assert.equal(f.watchSearched,null);assert.equal(f.watchResults.length,0);
+  f.watchQuery="bitcoin";await f.searchWatch();assert.match(f.watchWorkspace(),/Basvaluta/);
+  count=calls.length;await f.changeWatch("add","bitcoin");await f.changeWatch("add",zkj.id);assert.equal(calls.length,count);
+  f._hass.user.is_admin=false;await f.changeWatch("remove",zkj.id);assert.equal(calls.length,count);assert.match(f.watchWorkspace(),/Administratör krävs/);
+  f._hass.user.is_admin=true;
+  let resolveSearch;f._hass.callApi=()=>new Promise(resolve=>{resolveSearch=resolve;});
+  f.watchQuery="new";const pending=f.searchWatch();f.watchQuery="different";f.setWatchType("stock");assert.equal(f.watchType,"crypto");
+  resolveSearch({results:[zkj]});await pending;assert.equal(f.watchSearched,null);assert.equal(f.watchResults.length,0);
+  console.log("Compact market and Watchlist frontend regressions passed");
+})().catch(err=>{console.error(err);process.exitCode=1;});
+
+// The session display ages even without new HA states. The timer never calls
+// the provider, starts only once and is cleaned up when the card disconnects.
+{
+  const f=new Card(),now=Date.parse("2026-12-18T16:00:00Z");
+  f.config={entities:[stock]};f.tab="Stocks";
+  f._hass={states:{[stock]:state(stock,100,{instrument_id:"equity:XNAS:AAPL",symbol:"AAPL",unit_of_measurement:"USD",source:"twelve_data",market_session_state:"open",market_session_basis:"provider_reported",provider_status:"ok",received_at:new Date(now).toISOString(),interval_minutes:15})},callApi(){throw Error("Unexpected polling");}};
+  let renderCount=0;f.render=()=>{renderCount++;};
+  f.lastSessionSignature=f.sessionSignature(now);
+  f.refreshSessionStatus(now+60*1000);assert.equal(renderCount,0);
+  f.refreshSessionStatus(now+46*60000);assert.equal(renderCount,1);
+  let started=0,stopped=0;
+  context.setInterval=(_,delay)=>{assert.equal(delay,60000);started++;return 123;};
+  context.clearInterval=timer=>{assert.equal(timer,123);stopped++;};
+  f.connectedCallback();f.connectedCallback();assert.equal(started,1);
+  f.disconnectedCallback();f.disconnectedCallback();assert.equal(stopped,1);
+  delete context.setInterval;delete context.clearInterval;
+}
+
+// Exercise the entire render path with index fixtures and a saved watchlist,
+// not just the individual markup helpers.
+{
+  const f=new Card();f.shadowRoot={querySelector:()=>null,querySelectorAll:()=>[]};
+  const now=new Date().toISOString();
+  const ids=["^OMX","^N225","^FTSE","^HSI","^GDAXI","^GSPC"].map((symbol,i)=>"sensor.mi_idx_"+i);
+  f.config={entities:ids};f._hass={states:{}};
+  const markets=["SE","JP","GB","HK","DE","US"],symbols=["^OMX","^N225","^FTSE","^HSI","^GDAXI","^GSPC"];
+  ids.forEach((id,i)=>{f._hass.states[id]=state(id,1000+i,{instrument_id:"index:"+symbols[i],index_name:markets[i],symbol:symbols[i],market_id:markets[i],unit_of_measurement:"pts",source:"easy_stock",market_session_basis:"provider_reported",market_session_state:"closed",source_state_updated_at:now,received_at:now,interval_minutes:15});f.sparkPoints[id]=[{t:0,v:100},{t:900000,v:101}];});
+  f.tab="Indices";f.marketMode="all";f.selected=ids[0];f.render();
+  assert.equal((f.shadowRoot.innerHTML.match(/class="focus-market focus-single"/g)||[]).length,6);
+  assert.equal((f.shadowRoot.innerHTML.match(/data-entity="sensor.mi_idx_/g)||[]).length,6);
+  assert.match(f.shadowRoot.innerHTML,/focus-market.focus-single .asset-quote/);
+  f.tab="Watchlist";f.watchReady=true;f.watchType="stock";f.stockRows=[{id:"AVGO",symbol:"AVGO",name:"Broadcom"}];f.twelveCount=7;f.twelveLimit=8;
+  f.render();assert.match(f.shadowRoot.innerHTML,/Sök aktier/);assert.match(f.shadowRoot.innerHTML,/7 \/ 8/);
+  assert.match(f.shadowRoot.innerHTML,/data-watch-action="remove" data-watch-id="AVGO"/);
+  assert.doesNotMatch(f.shadowRoot.innerHTML,/class="focus-market focus-single"/);
+}
