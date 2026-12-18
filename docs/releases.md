@@ -105,3 +105,32 @@ Back up HA and the MarketInsights data before upgrading. Full restart and browse
 - Remove redundant Championship expander from Overview and Crypto; full Championship workspace remains, Technical Analysis remains an expander.
 - Persistent preseason label follows backend mode; catch-up progress uses actual season-table start, calculated cutoff and target. Missing/invalid timing shows progress without fabricated percentage.
 - No backend, collector, persistence, strategy, frozen rules or official activation changes. Frontend regression tests and version sync; HA desktop/narrow layout and click behaviour remain runtime acceptance tests.
+
+
+## 2026.12.0b21 — Local history, session charts and Watchlist
+
+- Read-only local SQLite history (24H/7D/30D/1Y), strict instrument/currency
+  allowlist, actual observation/receipt timestamps and bounded hourly
+  projection for longer windows; explicitly labelled Recorder fallback.
+- Calendar/reference trading-time axes, visible missing/unknown/off-reference
+  gaps and aligned crosshair. No verified holiday calendar, synthetic prices
+  or new extended-hours feed.
+- Cache-only completed Easy Stock daily series for supported hybrid USD
+  equities, indices and opted-in international equities. Reference weekdays
+  are not a holiday calendar; adjustment and exchange/type identity remain
+  unverified. Cache misses use the labelled fallback.
+- Separate insert-only CoinGecko USD chart cache starting with this beta;
+  no reconstruction of earlier USD prices. Causal historical USD/SEK conversion
+  only where a prior sufficiently recent rate was known at the stock receipt;
+  missing matches are omitted. Coverage describes actual stored observations,
+  current-cadence UTC buckets or reference weekdays, not forecast confidence.
+- Compact responsive market groups and consistent provider-evidence status;
+  prominent Crypto/NASDAQ search, watchlist capacity, remembered instrument
+  type, and authoritative save confirmation during HA reload.
+- No changes to existing scheduling/provider budgets, frozen rules, original
+  quote ledger schema, backtesting, signal eligibility, Championship evidence
+  or official activation. Existing stored data are not purged or migrated.
+- Full HA restart and browser refresh required. See the [b21 HA acceptance
+  checklist](b21-acceptance.md); real HA/provider behavior and browser layout
+  remain unverified. Stable promotion and official activation stay locked
+  behind separate acceptance and approval gates.

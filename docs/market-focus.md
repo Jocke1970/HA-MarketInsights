@@ -5,3 +5,15 @@ Auto, Manual and All modes, pin-expanded markets, persistent manual expansion ov
 
 ## b20 UI
 Market and stock controls share a compact wrapping toolbar. The reset icon retains its existing scope (manual market expansion overrides only; pins and mode unchanged). Information button reveals provider-only session and attention-score caveats. Flags are decorative; country names remain text. Expanded one/two-instrument groups can share a row, with larger groups full-width; tiles max 250px and left aligned. Narrow containers use a single group column. Mini-chart colour follows the visible observations; previous-close values retain their own colour. No changes to focus sorting, freshness, selection, pins or provider logic.
+
+
+## b21 UI
+
+The old 250px tile cap is removed. Market group grids respond to the card width
+(1–4 columns), expanded multi-instrument groups span columns, and desktop
+singleton groups place price and sparkline side by side. The group count and
+every visible tile use the same normalized session evidence, including stale
+or unavailable/unknown states and explicit pre/post-market or reported outside
+session. No actual extended-hours quote data is added. Pin, Auto/Manual/All,
+Stock Focus ranking, chart selection and source identities retain their roles.
+See [dev4 UI notes](history-ui.md#b21-dev4--market-overview-and-watchlist).

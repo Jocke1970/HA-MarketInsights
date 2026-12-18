@@ -2,7 +2,7 @@
 
 Home Assistant market monitoring and virtual portfolio research. No real orders or brokerage integration.
 
-Development: dev → beta → main. Target stable: 2027.1.0. See [b18 roadmap and runtime handover](docs/b18-roadmap.md).
+Development: dev → beta → main. Target stable: 2027.1.0. See [b18 roadmap and runtime handover](docs/b18-roadmap.md) and [b21 HA acceptance checklist](docs/b21-acceptance.md).
 
 ## Installation
 
@@ -24,6 +24,8 @@ Use the bundled Lovelace resource `/market_insights/market-insights-card.js` (Ja
 - Persistent incremental preseason, immutable interval evidence, period archives and committed equity curves; official 2027 rule candidate remains locked.
 - Collection gap evidence, read-only market registry, opt-in international equities (SE/DE/JP), native-currency daily analysis, Auto/Manual/All Market Focus and experimental Stock Focus.
 - b19 aligns the 15-minute crypto collector to UTC quarter +5 minutes with bounded live recovery; see [gap recovery](docs/gap-recovery.md). See [b18 HA acceptance checklist](docs/b18-acceptance.md) before upgrading or enabling additional listings.
-- Data stored under `/config/market_insights/`. Removing watches does not delete stored price history.
+- b21: persistent chart history independent of Recorder, reference trading/calendar time axes, completed Easy Stock daily cache, separate crypto USD history and causal historical SEK conversion for USD equities. Coverage is explicitly qualified; no synthetic points or extra history-provider requests. See [local history](docs/local-history.md) and [session charts](docs/session-charts.md).
+- Responsive market groups, consistent provider-evidence session indicators and clearer Crypto/Stocks watchlist search; see [history and UI](docs/history-ui.md).
+- Data stored under `/config/market_insights/`. Removing watches does not delete stored price history. For b21, back up data, restart HA and hard-refresh the browser; validate the new endpoints and layout before stable promotion.
 
 Beta software: HA runtime behavior, provider entitlements and browser layout require validation. See [release notes](docs/releases.md). Never share API keys.

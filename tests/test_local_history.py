@@ -102,6 +102,33 @@ class LocalHistoryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "row limit"):
                 self.history()
 
+    def test_full_year_sampled_history_and_isolated_usd_cache(self):
+        # Non-hour-aligned window: partial boundary hours can be occupied.
+        # Compare actual occupied UTC buckets, not a naive hours-minus-gaps count.
+        from custom_components.market_insights.chart_currency import ChartCurrencyStore
+        start = self.now - timedelta(days=365)
+        expected = 365 * 96
+        timestamps = [start + timedelta(minutes=15*i) for i in range(expected)
+                      if not 11000 <= i < 11008]
+        primary = [self.quote(t, 100 + i % 10) for i, t in enumerate(timestamps)]
+        usd = [self.quote(t, 10 + i % 10, currency="USD") for i, t in enumerate(timestamps)]
+        self.store.append(primary)
+        before = self.store.path.read_bytes()
+        cache = ChartCurrencyStore(self.temp.name)
+        self.assertEqual(cache.append(primary + usd), len(timestamps))
+        self.assertEqual(cache.append(primary + usd), 0)
+        expected_points = {}
+        for t in timestamps:
+            expected_points[t.replace(minute=0, second=0, microsecond=0)] = t.isoformat()
+        for path, currency in ((self.store.path, "SEK"), (cache.path, "USD")):
+            result = read_local_history(path, "crypto:bitcoin", currency, "coingecko", 8760, self.now, 15)
+            self.assertEqual(result["sample_count"], expected - 8)
+            self.assertEqual(result["coverage"]["expected"], expected)
+            self.assertEqual(result["coverage"]["observed"], expected - 8)
+            self.assertEqual(result["point_count"], len(expected_points))
+            self.assertEqual([p["t"] for p in result["points"]], list(expected_points.values()))
+        self.assertEqual(self.store.path.read_bytes(), before)
+
 
 class LocalHistoryAPITests(unittest.IsolatedAsyncioTestCase):
     async def test_authenticated_adapter_validates_before_reading(self):
@@ -146,7 +173,24 @@ class LocalHistoryAPITests(unittest.IsolatedAsyncioTestCase):
         status, _ = await view.get(req(instrument_id="crypto:bitcoin", currency="SEK", hours="24"))
         self.assertEqual(status, 200)
         self.assertEqual(calls[0][:5], ("ledger", "crypto:bitcoin", "SEK", "coingecko", 24))
+        # No fallback to primary ledger for USD if chart currency storage failed.
+        status, _ = await view.get(req(instrument_id="crypto:bitcoin", currency="USD", hours="24"))
+        self.assertEqual(status, 503)
+        self.assertEqual(len(calls), 1)
+        runtime.chart_currency = SimpleNamespace(path="usd-cache")
+        runtime.collection_interval = timedelta(minutes=15)
+        status, _ = await view.get(req(instrument_id="crypto:bitcoin", currency="USD", hours="24"))
+        self.assertEqual(status, 200)
+        self.assertEqual(calls[-1][:5], ("usd-cache", "crypto:bitcoin", "USD", "coingecko", 24))
+        self.assertEqual(calls[-1][-1], 15)
+        entry.options = {"twelve_key": "test", "twelve_symbols": ["AAPL"]}
+        status, _ = await view.get(req(instrument_id="equity:XNAS:AAPL", currency="SEK", hours="24"))
+        self.assertEqual(status, 400)
+        entry.options["twelve_symbols"].append("USD/SEK")
+        status, _ = await view.get(req(instrument_id="equity:XNAS:AAPL", currency="SEK", hours="24"))
+        self.assertEqual(status, 200)
+        self.assertEqual(calls[-1][:5], ("ledger", "equity:XNAS:AAPL", "SEK", "twelve_data", 24))
         entry.state.value = "not_loaded"
         status, _ = await view.get(req(instrument_id="crypto:bitcoin", currency="SEK", hours="24"))
         self.assertEqual(status, 503)
-        self.assertEqual(len(calls), 1)
+        self.assertEqual(len(calls), 3)

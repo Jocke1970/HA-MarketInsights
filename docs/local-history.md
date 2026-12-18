@@ -34,7 +34,7 @@ On-demand CoinGecko history and mini-chart loading retain their existing paths.
 ### Currency provenance (dev3)
 
 - Actual CoinGecko USD observations paired with SEK in the same collected
-  receipt are persisted to `chart_currency.sqlite3`, starting when dev3 is
+  receipt are persisted to `chart_currency.sqlite3`, starting when b21 is
   installed. Older USD history is not reconstructed. The separate database
   has no Championship receipt triggers; failures do not block collection.
 - USD stocks may be displayed in SEK using the newest stored USD/SEK
@@ -88,5 +88,5 @@ receipt journal, and no purge/migration of earlier data.
   check Twelve Data plan access before any new calls. A session flag alone is
   not a valid quote. Do not inject extended-hours history into strategy evidence.
 - dev4: compact market cards, Watchlist search and status consistency.
-- Final beta requires version/doc sync, CI and HA runtime verification;
-  keep the main branch and Championship 2027 readiness protected.
+- b21 beta acceptance: see [HA acceptance checklist](b21-acceptance.md).
+  Stable promotion and Championship activation remain separate gates.

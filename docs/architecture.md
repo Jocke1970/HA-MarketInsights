@@ -38,3 +38,18 @@ No automatic deletion of live quotes until the incremental championship engine p
 5. Stock, Forex and Index engines with verified data sources, market calendars, corporate actions and market-specific assessment; separate championships only after rules and validation are agreed.
 
 Parallel UI backlog: approved branding, overview refinement, chart axes/tooltips, signal readability, championship visuals, diagnostics panels, separate mobile edition. Follow dev → beta → main; release only after appropriate tests. Roadmap is provisional and may evolve.
+
+
+### b21 chart projection boundary
+
+The live quote ledger remains the simulation/analysis evidence store. The
+authenticated local chart endpoint projects real observations read-only; long
+windows select the last observed quote in occupied UTC hours and do not render
+invented gaps as observations. Chart-only CoinGecko USD receipts are persisted
+separately in `chart_currency.sqlite3`, using paired native-currency receipts,
+without primary ledger or receipt journal changes. Historical USD-equity SEK
+projections use a prior observed FX rate received by the original equity receipt.
+Completed Easy Stock exchange-date prices are read from the validated existing
+cache; adjustment and exchange/type verification remain incomplete. None of
+these chart projections or caches are analysis/Championship input. For exact
+semantics and HA acceptance see [local history](local-history.md).
