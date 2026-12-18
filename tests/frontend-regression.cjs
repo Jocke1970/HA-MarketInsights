@@ -2,7 +2,7 @@ const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const vm=require("node:vm");
 let Card;
-const context={HTMLElement:class{attachShadow(){this.shadowRoot={};}},customElements:{get(){return null;},define(n,c){Card=c;}},window:{},localStorage:{getItem(){return null;},setItem(){}}};
+const context={URLSearchParams,HTMLElement:class{attachShadow(){this.shadowRoot={};}},customElements:{get(){return null;},define(n,c){Card=c;}},window:{},localStorage:{getItem(){return null;},setItem(){}}};
 vm.runInNewContext(fs.readFileSync("custom_components/market_insights/www/market-insights-card.js","utf8"),context);
 const c=new Card();
 const btc="sensor.marketinsights_btc_price",zkj="sensor.custom_zkj",fx="sensor.marketinsights_usd_sek_price",stock="sensor.marketinsights_aapl_price";
@@ -220,3 +220,67 @@ const source=fs.readFileSync("custom_components/market_insights/www/market-insig
 assert.doesNotMatch(source,/section\("strategy","Strategy Championship"/);
 assert.match(source,/\.focus-assets>\.asset\{[^}]*max-width:250px/);
 assert.match(source,/\.focus-market\.focus-wide\{grid-column:1\/-1\}/);
+
+// b21-dev1: native-currency detail history reads the persistent ledger, with
+// explicit fallback and strict source/point validation; no history is merged.
+(async()=>{
+  const f=new Card(), id="sensor.marketinsights_btc_price";
+  f.render=()=>{};
+  f.config={entities:[id]};
+  const end=Date.now()-1000,start=end-24*3600000;
+  const stamp=t=>new Date(t).toISOString();
+  const point=(t,v)=>({t:stamp(t),v,received_at:stamp(t+100)});
+  const data={schema:1,storage:"quote_ledger",instrument_id:"crypto:bitcoin",currency:"SEK",source:"coingecko",hours:24,start:stamp(start),end:stamp(end),resolution:"observed",sample_count:2,point_count:2,first_observed_at:stamp(start+1000),last_observed_at:stamp(end-1000),points:[point(start+1000,100),point(end-1000,105)]};
+  const calls=[];
+  f._hass={states:{[id]:state(id,105,{instrument_id:"crypto:bitcoin",coin_id:"bitcoin",source:"coingecko",unit_of_measurement:"SEK",price_usd:10})},callApi:async(method,path)=>{
+    calls.push(path);
+    if(path.startsWith("market_insights/local_history?"))return data;
+    throw Error("Unexpected Recorder request");
+  }};
+  f.selected=id;
+  const series=f.ledgerSeries(id);
+  assert.equal(series.source,"coingecko");
+  assert.equal(f.validateLedgerHistory(data,series,24).points.length,2);
+  assert.throws(()=>f.validateLedgerHistory({...data,currency:"USD"},series,24));
+  assert.throws(()=>f.validateLedgerHistory({...data,source:"twelve_data"},series,24));
+  assert.throws(()=>f.validateLedgerHistory({...data,points:[data.points[0],data.points[0]]},series,24));
+  assert.throws(()=>f.validateLedgerHistory({...data,last_observed_at:stamp(end+1)},series,24));
+  assert.throws(()=>f.validateLedgerHistory({...data,sample_count:3},series,24));
+  await f.loadHistory(true);
+  assert.equal(calls.length,1);
+  assert.match(calls[0],/instrument_id=crypto%3Abitcoin/);
+  assert.equal(f.history.length,2);
+  assert.match(f.historySource,/MarketInsights SQLite/);
+  assert.match(f.historyCoverageText(),/2 lagrade observationer/);
+  await f.loadHistory();
+  assert.equal(calls.length,1);
+  assert.match(f.historySource,/MarketInsights SQLite/);
+  f._hass.callApi=async(method,path)=>{
+    calls.push(path);
+    if(path.startsWith("market_insights/local_history?"))return {...data,point_count:0,sample_count:0,points:[],first_observed_at:null,last_observed_at:null};
+    return [[state(id,105,{observed_at:stamp(end-1000)})]];
+  };
+  await f.loadHistory(true);
+  assert.match(calls.at(-1),/^history\/period\//);
+  assert.match(f.historySource,/HA Recorder.*SQLite/);
+  assert.equal(f.history.length,1);
+  assert.equal(f.historyCoverageText(),"");
+  f.historyCurrency="USD";
+  assert.equal(f.ledgerSeries(id),null);
+  const oldCount=calls.length;
+  await f.loadHistory(true);
+  assert.equal(calls.length,oldCount+1);
+  assert.match(calls.at(-1),/^history\/period\//);
+  assert.equal(f.historySource,"HA Recorder");
+  f.historyCurrency="SEK";
+  // A stale local response cannot overwrite a later currency/selection request.
+  let complete;
+  f._hass.callApi=()=>new Promise(resolve=>{complete=resolve;});
+  const pending=f.loadHistory(true);
+  f.request++;
+  f.history=[{t:end,v:777}];
+  complete(data);
+  await pending;
+  assert.equal(f.history[0].v,777);
+  console.log("Local history frontend regressions passed");
+})().catch(err=>{console.error(err);process.exitCode=1;});
