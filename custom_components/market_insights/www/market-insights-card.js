@@ -1045,6 +1045,9 @@ class MarketInsightsCard extends HTMLElement {
       .asset-details .trend{font-size:11px;white-space:normal}
       .asset-extra{display:flex;align-items:center;gap:3px 6px;flex-wrap:wrap;width:100%;justify-content:space-between}
       .asset-extra .focus-score,.asset-extra .rowmeta,.asset-extra .signalbadge{margin:0}
+      /* Only current combined BUY/SELL badges: never recolour price trends or unavailable signals. */
+      .signalbadge.up{background:#32d583;border-color:#32d583;color:#09251a}
+      .signalbadge.down{background:#f05b60;border-color:#f05b60;color:#28090c}
       .session-pill{display:inline-flex!important;align-items:center;gap:4px;font-size:9px!important;line-height:1.2;white-space:normal;overflow-wrap:anywhere;font-weight:650}
       .session-dot{width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
       .session-open{color:#48dcb6!important}.session-extended{color:#eab86a!important}.session-closed{color:#91a5bd!important}.session-unknown{color:#eab86a!important}

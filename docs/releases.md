@@ -134,3 +134,10 @@ Back up HA and the MarketInsights data before upgrading. Full restart and browse
   checklist](b21-acceptance.md); real HA/provider behavior and browser layout
   remain unverified. Stable promotion and official activation stay locked
   behind separate acceptance and approval gates.
+
+
+## Unreleased — dev UI polish
+
+- Filled green BUY and red SELL badges for ready combined crypto and stock
+  signals in market tiles and Signals headers. HOLD and unavailable/blocked
+  states remain neutral outlines; trend colours and strategy logic unchanged.

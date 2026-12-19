@@ -498,3 +498,38 @@ assert.match(source,/\.focus-market\.focus-full\{grid-column:1\/-1\}/);
   assert.match(f.shadowRoot.innerHTML,/data-watch-action="remove" data-watch-id="AVGO"/);
   assert.doesNotMatch(f.shadowRoot.innerHTML,/class="focus-market focus-single"/);
 }
+
+// Filled combined-action badges use their signal, never the price-change colour.
+// The same markup is shared by compact market tiles and Signals headers.
+{
+  const f=new Card();f.shadowRoot={querySelector:()=>null,querySelectorAll:()=>[]};
+  f.config={entities:[btc,stock]};f.tab="Overview";
+  const analysis={status:"ready",signals:[{strategy:"combined",action:"buy",reason:"test"}]};
+  f._hass={states:{[btc]:state(btc,100,{coin_id:"bitcoin",symbol:"BTC",unit_of_measurement:"SEK",price_usd:10}),[stock]:state(stock,100,{instrument_id:"equity:XNAS:AAPL",symbol:"AAPL",unit_of_measurement:"USD",technical_analysis:analysis})}};
+  f.preseason=()=>({attributes:{analysis:{"crypto:bitcoin":analysis}}});
+  f.trends[btc]=-2;
+  for(const [action,css] of [["buy","up"],["sell","down"],["hold","muted"]]){
+    analysis.signals[0].action=action;
+    const badge=new RegExp('class="signalbadge '+css+'"[^>]*>'+action.toUpperCase()+'</span>');
+    for(const id of [btc,stock]){
+      assert.match(f.signalBadge(id),badge);
+      assert.match(f.tiles([id],id),badge);
+      assert.match(f.compactSignalCard(id,analysis),badge);
+    }
+  }
+  analysis.signals[0].action="buy";
+  for(const [status,label] of [["warming_up","WARMING UP"],["insufficient_coverage","DATA GAPS"],["stale","STALE"],["stale_or_future","STALE / MISSING"],["unavailable","NO SIGNAL"]]){
+    analysis.status=status;
+    for(const id of [btc,stock]){
+      assert.match(f.signalBadge(id),new RegExp('class="signalbadge muted"[^>]*>'+label+'</span>'));
+      assert.doesNotMatch(f.signalBadge(id),/signalbadge (?:up|down)/);
+    }
+  }
+  analysis.status="ready";
+  f._hass.states[stock].state="unavailable";
+  assert.match(f.signalBadge(stock),/signalbadge muted"[^>]*>STALE \/ MISSING/);
+  f.render();
+  assert.match(f.shadowRoot.innerHTML,/\.signalbadge\.up\{background:#32d583;border-color:#32d583;color:#09251a\}/);
+  assert.match(f.shadowRoot.innerHTML,/\.signalbadge\.down\{background:#f05b60;border-color:#f05b60;color:#28090c\}/);
+  console.log("Combined signal badge regressions passed");
+}
