@@ -141,3 +141,7 @@ Back up HA and the MarketInsights data before upgrading. Full restart and browse
 - Filled green BUY and red SELL badges for ready combined crypto and stock
   signals in market tiles and Signals headers. HOLD and unavailable/blocked
   states remain neutral outlines; trend colours and strategy logic unchanged.
+- Move the selected instrument's full-width chart, support panel and technical
+  analysis directly below its market group, even after Market Focus reorders
+  groups. Header-only Forex charts appear above the groups; explicitly collapsing
+  the selected group closes its detail. No changes to history or polling.

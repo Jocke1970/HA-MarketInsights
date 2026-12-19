@@ -533,3 +533,74 @@ assert.match(source,/\.focus-market\.focus-full\{grid-column:1\/-1\}/);
   assert.match(f.shadowRoot.innerHTML,/\.signalbadge\.down\{background:#f05b60;border-color:#f05b60;color:#28090c\}/);
   console.log("Combined signal badge regressions passed");
 }
+
+// The selected market owns the full-width chart. Verify the complete render
+// order, one chart/analysis instance, selection changes and header shortcuts.
+{
+  const f=new Card();f.shadowRoot={querySelector:()=>null,querySelectorAll:()=>[]};
+  const jp="sensor.mi_japan",de="sensor.mi_germany",now=new Date().toISOString();
+  f.config={entities:[btc,stock,fx,idx,jp,de]};
+  const quote=(id,instrument,symbol,market,unit)=>state(id,100,{instrument_id:instrument,symbol,market_id:market,unit_of_measurement:unit,source:"twelve_data",received_at:now,provider_status:"ok",market_session_state:"open",market_session_basis:"provider_reported",interval_minutes:30});
+  f._hass={states:{
+    [btc]:state(btc,100,{coin_id:"bitcoin",symbol:"BTC",unit_of_measurement:"SEK",price_usd:10}),
+    [stock]:quote(stock,"equity:XNAS:AAPL","AAPL","US","USD"),
+    [fx]:quote(fx,"fx:USD:SEK","USD/SEK","FX","SEK"),
+    [idx]:quote(idx,"index:^OMX","^OMX","SE","pts"),
+    [jp]:quote(jp,"index:^N225","^N225","JP","pts"),
+    [de]:quote(de,"index:^GDAXI","^GDAXI","DE","pts")
+  }};
+  let loads=0;f.loadHistory=()=>{loads++;};f.loadTrends=()=>{};
+  const html=()=>f.shadowRoot.innerHTML;
+  const pos=marker=>{const i=html().indexOf(marker);assert.ok(i>=0,"Missing "+marker);return i;};
+  const market=key=>'data-market-toggle="'+key+'"';
+  const detail=key=>'class="focus-detail" data-detail-market="'+key+'"';
+  const singleDetail=key=>{
+    assert.equal((html().match(/class="focus-detail" data-detail-market=/g)||[]).length,1);
+    assert.equal((html().match(/data-detail-close title=/g)||[]).length,1);
+    assert.match(html(),/\.focus-detail\{grid-column:1\/-1;min-width:0\}/);
+    return pos(detail(key));
+  };
+  f.marketMode="all";f.tab="Overview";f.choose(btc);
+  f.history=[{t:Date.now()-900000,v:100},{t:Date.now(),v:102}];f.render();
+  assert.ok(pos(market("CRYPTO"))<singleDetail("CRYPTO"));
+  assert.ok(singleDetail("CRYPTO")<pos('<details data-section="analysis"'));
+  assert.ok(pos('<details data-section="analysis"')<pos(market("US")));
+  assert.equal((html().match(/class="chartwrap"/g)||[]).length,1);
+  assert.equal((html().match(/<details data-section="analysis"/g)||[]).length,1);
+  f.chartPanel="diagnostics";f.render();
+  assert.ok(singleDetail("CRYPTO")<pos('class="desktop with-support"'));
+  assert.ok(pos('class="desktop with-support"')<pos(market("US")));
+  assert.match(html(),/Kursens tidsstämpel/);
+  f.choose(stock);
+  assert.ok(pos(market("US"))<singleDetail("US"));
+  assert.ok(singleDetail("US")<pos('<details data-section="analysis"'));
+  assert.doesNotMatch(html(),/data-detail-market="CRYPTO"/);
+  f.choose(stock);assert.equal(f.detailOpen,false);
+  assert.doesNotMatch(html(),/class="focus-detail" data-detail-market=/);
+  assert.equal((html().match(/<details data-section="analysis"/g)||[]).length,1);
+  // FX header charts are detached, before unrelated market tiles.
+  f.openFx(fx);assert.ok(singleDetail("FX")<pos('class="focus-groups"'));
+  f.switchTab("Indices");f.marketMode="manual";f.marketManual.JP=false;
+  f.choose(jp);
+  assert.match(html(),/data-market-toggle="JP" data-expanded="true"/);
+  assert.ok(pos(market("JP"))<singleDetail("JP"));
+  assert.ok(pos(market("DE"))<pos(market("JP")));
+  assert.doesNotMatch(html(),/<details data-section="analysis"/);
+  // Select an earlier singleton; following market remains after the chart.
+  f.choose(idx);assert.ok(pos(market("SE"))<singleDetail("SE"));
+  assert.ok(singleDetail("SE")<pos(market("DE")));
+  f.chartPanel="diagnostics";const request=f.request;
+  f.toggleMarketSection("SE",false);
+  assert.equal(f.detailOpen,false);assert.equal(f.chartPanel,null);assert.equal(f.request,request+1);
+  assert.match(html(),/data-market-toggle="SE" data-expanded="false"/);
+  assert.doesNotMatch(html(),/class="focus-detail" data-detail-market=/);
+  f.choose(idx);assert.match(html(),/data-market-toggle="SE" data-expanded="true"/);
+  singleDetail("SE");
+  // Automatic session ordering still anchors to the selected instrument.
+  f.marketMode="auto";f._hass.states[idx].attributes.market_session_state="closed";
+  f.render();assert.ok(pos(market("DE"))<pos(market("SE")));
+  assert.ok(pos(market("SE"))<singleDetail("SE"));
+  f.switchTab("Signals");assert.doesNotMatch(html(),/class="focus-detail" data-detail-market=/);
+  assert.ok(loads>=6);
+  console.log("Anchored market detail regressions passed");
+}
