@@ -26,6 +26,7 @@ Use the bundled Lovelace resource `/market_insights/market-insights-card.js` (Ja
 - b19 aligns the 15-minute crypto collector to UTC quarter +5 minutes with bounded live recovery; see [gap recovery](docs/gap-recovery.md). See [b18 HA acceptance checklist](docs/b18-acceptance.md) before upgrading or enabling additional listings.
 - b21: persistent chart history independent of Recorder, reference trading/calendar time axes, completed Easy Stock daily cache, separate crypto USD history and causal historical SEK conversion for USD equities. Coverage is explicitly qualified; no synthetic points or extra history-provider requests. See [local history](docs/local-history.md) and [session charts](docs/session-charts.md).
 - Responsive market groups, consistent provider-evidence session indicators and clearer Crypto/Stocks watchlist search; see [history and UI](docs/history-ui.md).
-- Data stored under `/config/market_insights/`. Removing watches does not delete stored price history. For b21, back up data, restart HA and hard-refresh the browser; validate the new endpoints and layout before stable promotion.
+- b22: filled BUY/SELL signal badges and full-width detail charts directly below the selected market group.
+- Data stored under `/config/market_insights/`. Removing watches does not delete stored price history. For beta upgrades, back up data, restart HA and hard-refresh the browser; validate the endpoints and layout before stable promotion.
 
 Beta software: HA runtime behavior, provider entitlements and browser layout require validation. See [release notes](docs/releases.md). Never share API keys.

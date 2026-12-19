@@ -136,7 +136,7 @@ Back up HA and the MarketInsights data before upgrading. Full restart and browse
   behind separate acceptance and approval gates.
 
 
-## Unreleased — dev UI polish
+## 2026.12.0b22 — Signal badges and anchored detail charts
 
 - Filled green BUY and red SELL badges for ready combined crypto and stock
   signals in market tiles and Signals headers. HOLD and unavailable/blocked
@@ -145,3 +145,10 @@ Back up HA and the MarketInsights data before upgrading. Full restart and browse
   analysis directly below its market group, even after Market Focus reorders
   groups. Header-only Forex charts appear above the groups; explicitly collapsing
   the selected group closes its detail. No changes to history or polling.
+- Browser/HA acceptance: check BUY, SELL and neutral states in Overview and
+  Signals; select one crypto, one stock, an index and an FX header chip,
+  switch selections and close/collapse the chart. Verify period, currency,
+  crosshair, diagnostics and compact/mobile layout. Restart HA and hard
+  refresh so the frontend and integration versions match.
+- UI-only beta, with no change to strategy rules, data stores, provider
+  schedules or official Championship activation.
