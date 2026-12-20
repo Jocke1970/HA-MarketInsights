@@ -10,6 +10,10 @@ from .analysis.signals import evaluate
 from .analysis.series import build_series
 from .analysis.engine import analyze
 from .analysis.quality import window_quality
+from .analysis.monitoring_analysis import monitor
+import logging
+
+_LOGGER = logging.getLogger(__name__)
 
 def plain(obj):
     if isinstance(obj,Decimal):
@@ -31,6 +35,13 @@ def calculate(store,coins,now,watch_coins=(),persistent=None,*,analysis_only=Fal
         series=build_series(history,now)
         first=signals[0]
         analysis[instrument]={"status":__import__('json').loads(first.evidence_json)['assessment']['status'],"market_score":first.market_score,"risk_score":first.risk_score,"observations":first.observations,"required_observations":96,"indicators":plain(asdict(analyze(series))),"quality":window_quality(history,now),"currency":"SEK","timeframe":"15m","signal_at":first.bucket_end,"signals":[{"strategy":s.strategy,"action":str(s.action),"reason":s.reason} for s in signals if (instrument,source) in universe or s.strategy in ("combined","rsi","macd","momentum","trend")],"watch_only":(instrument,source) not in universe}
+        # Supplemental monitoring is display-only, isolated from replay, strict
+        # sensor metrics and official readiness. It never writes quote/intent data.
+        if analysis[instrument]["quality"]["status"]=="data_gaps":
+            try:
+                analysis[instrument]["monitoring"]=monitor(history,now)
+            except Exception:
+                _LOGGER.exception("Experimental monitoring unavailable for %s",instrument)
     if analysis_only:
         return {"status":"storage_error","season":season.id,"standings":[],"analysis":analysis,
                 "mode":"persistent_preseason","official_enabled":False}

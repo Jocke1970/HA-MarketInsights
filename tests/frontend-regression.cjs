@@ -604,3 +604,42 @@ assert.match(source,/\.focus-market\.focus-full\{grid-column:1\/-1\}/);
   assert.ok(loads>=6);
   console.log("Anchored market detail regressions passed");
 }
+
+// Supplemental gap-aware monitoring stays separate from strict simulation.
+{
+  const f=new Card();f.config={entities:[btc,stock]};
+  const now=Date.now(),end=Math.floor(now/900000)*900000,iso=n=>new Date(n).toISOString();
+  const m={model_version:"crypto-monitor-0.1.0",monitoring_only:true,simulation_only:true,
+    status:"degraded",observations:95,required_observations:96,coverage:95/96,
+    timeframe:"15m · 24h monitoring",currency:"SEK",window_end:iso(end),
+    latest_observed_at:iso(end-1000),latest_received_at:iso(end-500),computed_at:iso(now),
+    signals:[{strategy:"combined",action:"buy",reason:"test"},{strategy:"rsi",action:"sell",reason:"test"}]};
+  const strict={status:"warming_up",observations:16,required_observations:96,
+    quality:{status:"data_gaps",observed_buckets:95,window_buckets:96,internal_or_trailing_gaps:1,recovery_remaining_buckets:80},
+    signals:[{strategy:"combined",action:"blocked",reason:"warming_up"},{strategy:"buy_hold",action:"blocked",reason:"warming_up"}],monitoring:m};
+  f._hass={states:{[btc]:state(btc,100,{coin_id:"bitcoin",symbol:"BTC",unit_of_measurement:"SEK"}),
+    [stock]:state(stock,100,{symbol:"AAPL",unit_of_measurement:"USD",technical_analysis:{status:"ready",signals:[{strategy:"combined",action:"hold"}]}})}};
+  f.preseason=()=>({attributes:{analysis:{"crypto:bitcoin":strict}}});
+  assert.equal(f.analysisFor(btc),strict);
+  assert.equal(f.displayAnalysisFor(btc,now).status,"degraded");
+  assert.match(f.signalBadge(btc),/signalbadge up"[^>]*>BUY · DEGRADED/);
+  const html=f.signalCenter();
+  assert.match(html,/95 \/ 96 obs/);
+  assert.match(html,/98.96% observed/);
+  assert.match(html,/Championship model blocked/);
+  assert.doesNotMatch(html,/buy hold/i);
+  assert.match(f.technical(btc),/Experimental monitoring/);
+  m.signals[0].action="sell";
+  assert.match(f.signalBadge(btc),/signalbadge down"[^>]*>SELL · DEGRADED/);
+  assert.equal(f.displayAnalysisFor(btc,now+1800001).status,"stale");
+  m.latest_observed_at=iso(now-3600000);
+  assert.match(f.signalBadge(btc),/STALE \/ MISSING/);
+  assert.doesNotMatch(f.signalCenter(),/SELL · DEGRADED/);
+  m.latest_observed_at=iso(end-1000);
+  m.status="insufficient_coverage";
+  assert.match(f.signalBadge(btc),/DATA GAPS/);
+  m.status="degraded";f._hass.states[btc].state="unavailable";
+  assert.match(f.signalBadge(btc),/STALE \/ MISSING/);
+  assert.equal(f.displayAnalysisFor(stock).status,"ready");
+  console.log("Gap-aware monitoring display regressions passed");
+}
