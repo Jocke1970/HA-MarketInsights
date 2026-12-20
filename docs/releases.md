@@ -169,3 +169,18 @@ Back up HA and the MarketInsights data before upgrading. Full restart and browse
 - HA restart and browser refresh required. Verify real runtime coverage,
   stale behaviour and recovery; experimental model still needs historical
   comparison. See [gap recovery](gap-recovery.md).
+
+## 2026.12.0b24 — Adaptive Observation Window
+
+- Experimental crypto monitoring selects the latest 96 actual completed
+  15-minute observations within 120 buckets (30 hours), expanding from 24
+  hours only as needed. Up to 24 gaps, with at most four consecutive missing
+  buckets; insufficient history or missing/stale latest quote blocks signals.
+- Distinguish sample count from time coverage. Compact Signals cards show
+  period, gaps, coverage and experimental/Championship-blocked status;
+  detailed strict-window recovery remains in Technical analysis diagnostics.
+- No synthetic quotes, additional provider calls, history migration, changes
+  to existing score sensors, official rules or Championship activation.
+- Risk and drawdown use the actual adaptive horizon; coverage is data quality,
+  not forecast confidence. Historical comparison and live HA verification
+  remain pending. Restart HA and hard refresh after update.

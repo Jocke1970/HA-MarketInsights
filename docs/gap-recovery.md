@@ -20,7 +20,7 @@ The independent `crypto-monitor-0.1.0` model uses elapsed-bucket EMA/MACD decay 
 
 Strict sensor scores, strategy decisions, backtesting, Championship execution, standings, rules and official activation remain unchanged. Stable promotion remains gated by HA acceptance and explicit approval. Synthetic regression cases compare complete windows to the frozen model and exercise the observed gap shape, but are not an empirical performance backtest. Live HA acceptance and historical comparison remain pending.
 
-## b24 candidate: adaptive observation window
+## b24: adaptive observation window
 
 Supersedes the experimental b23 fixed-window fallback only. Select the most
 recent 96 distinct real completed UTC 15-minute buckets from at most 120
@@ -42,4 +42,6 @@ unobserved volatility remains unknown. No adjustment of actual chart times,
 provider calls, history persistence, existing score sensors, official rules or
 simulation execution. Complete 24-hour windows still use the existing strict
 model in the UI. The test corpus is synthetic; no empirical historical
-performance comparison or live HA acceptance yet. Dev only until release approval.
+performance comparison or live HA acceptance yet. Stable promotion remains gated by HA acceptance and explicit approval.
+Compact Signals cards display the adaptive period, gap count, coverage and
+experimental/strict-blocked status; strict recovery details are in Technical analysis diagnostics.
