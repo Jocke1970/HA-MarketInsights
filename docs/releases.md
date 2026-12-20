@@ -152,3 +152,20 @@ Back up HA and the MarketInsights data before upgrading. Full restart and browse
   refresh so the frontend and integration versions match.
 - UI-only beta, with no change to strategy rules, data stores, provider
   schedules or official Championship activation.
+
+## 2026.12.0b23 — Data Gap Recovery
+
+- Experimental crypto monitoring preserves the fixed 24-hour window with real
+  observations only: at least 92 of 96 completed 15-minute buckets, at most
+  four isolated gaps, adequate initial history and a fresh latest observation.
+  Consecutive gaps, inadequate coverage or stale input fail closed.
+- Time-aware EMA/MACD and RSI, exact 60-minute momentum reference, and
+  provisional market/risk scores; missing momentum blocks Combined and
+  Momentum. Observed drawdown is a lower bound, not a reconstruction.
+- Clearly labelled DEGRADED monitoring signals and actual coverage in market
+  tiles, Signals and Technical analysis, separate from the strict model.
+- No changes to quotes, collection schedules, API budgets, persistent
+  Championship decisions, official rules/activation or existing HA score sensors.
+- HA restart and browser refresh required. Verify real runtime coverage,
+  stale behaviour and recovery; experimental model still needs historical
+  comparison. See [gap recovery](gap-recovery.md).
