@@ -45,3 +45,17 @@ model in the UI. The test corpus is synthetic; no empirical historical
 performance comparison or live HA acceptance yet. Stable promotion remains gated by HA acceptance and explicit approval.
 Compact Signals cards display the adaptive period, gap count, coverage and
 experimental/strict-blocked status; strict recovery details are in Technical analysis diagnostics.
+
+## b25 candidate: scheduled refresh grace
+
+b24 rejected otherwise valid monitoring snapshots immediately at each UTC
+quarter boundary, despite aligned collection running at quarter +5 minutes.
+The UI now permits the immediately preceding verified adaptive snapshot
+during the first seven minutes of the next quarter (scheduled poll plus
+two minutes), only while both observed quote and computation remain at
+most 30 minutes old. The snapshot's cutoff must match its own computation
+quarter. It is labelled Awaiting refresh during grace; the existing minute
+timer updates the display without additional API calls. Explicit backend
+missing/stale/blocked status, unavailable price, older snapshot, or expired
+grace still blocks. No change to collection, monitoring calculations,
+or strict Championship eligibility.

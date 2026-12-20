@@ -660,5 +660,38 @@ assert.match(source,/\.focus-market\.focus-full\{grid-column:1\/-1\}/);
   f._hass.states[btc].state="unavailable";
   assert.match(f.signalBadge(btc),/STALE \/ MISSING/);
   assert.equal(f.displayAnalysisFor(stock).status,"ready");
+  // Quarter boundary: prior complete snapshot remains usable until the
+  // next scheduled collection has had a bounded chance to complete.
+  f._hass.states[btc].state="100";
+  const cutoff=Date.parse("2026-12-20T10:45:00Z");
+  const rollover=cutoff+900000;
+  m.window_end=iso(cutoff);m.window_start=iso(cutoff-97*900000);
+  m.latest_observed_at=iso(cutoff-600000);m.latest_received_at=iso(cutoff-599000);
+  m.computed_at=iso(cutoff+300000);
+  m.missing_buckets=[iso(cutoff-17*900000)];
+  assert.equal(f.displayAnalysisFor(btc,rollover-1).awaiting_refresh,false);
+  const pending=f.displayAnalysisFor(btc,rollover+120000);
+  assert.equal(pending.status,"degraded");
+  assert.equal(pending.awaiting_refresh,true);
+  assert.match(f.monitoringNote(pending),/Awaiting refresh/);
+  assert.notEqual(f.sessionSignature(rollover-1),f.sessionSignature(rollover+120000));
+  assert.equal(f.displayAnalysisFor(btc,rollover+300001).status,"stale"); // quote >30m
+  // Newer observed quote still cannot extend the scheduling grace beyond 7m.
+  m.latest_observed_at=iso(cutoff-1000);m.latest_received_at=iso(cutoff-500);
+  assert.equal(f.displayAnalysisFor(btc,rollover+419999).status,"degraded");
+  assert.equal(f.displayAnalysisFor(btc,rollover+420000).status,"stale");
+  assert.equal(f.displayAnalysisFor(btc,rollover+900000).status,"stale");
+  // A backend-reported missing quote is never overridden during grace.
+  m.status="stale_or_missing_latest";
+  assert.equal(f.displayAnalysisFor(btc,rollover+120000).status,"stale_or_missing_latest");
+  assert.ok(f.displayAnalysisFor(btc,rollover+120000).signals.every(x=>x.action==="blocked"));
+  m.status="degraded";m.computed_at=iso(rollover+1000);
+  assert.equal(f.displayAnalysisFor(btc,rollover+120000).status,"stale");
+  // A new current-quarter snapshot clears the pending marker.
+  m.window_end=iso(rollover);m.window_start=iso(rollover-97*900000);
+  m.latest_observed_at=iso(rollover-600000);m.latest_received_at=iso(rollover-599000);
+  m.computed_at=iso(rollover+300000);
+  assert.equal(f.displayAnalysisFor(btc,rollover+301000).awaiting_refresh,false);
+  assert.equal(f.displayAnalysisFor(btc,rollover+301000).status,"degraded");
   console.log("Gap-aware monitoring display regressions passed");
 }

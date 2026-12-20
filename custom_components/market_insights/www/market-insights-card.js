@@ -23,7 +23,7 @@ class MarketInsightsCard extends HTMLElement {
   }
   disconnectedCallback(){if(this.sessionTimer!=null){clearInterval(this.sessionTimer);this.sessionTimer=null;}}
   sessionSignature(now=Date.now()){
-    return JSON.stringify(this.entities().map(id=>{const x=this.sessionInfo(id,now);return [id,x.state,x.stale===true,x.unavailable===true,this.displayAnalysisFor(id,now)?.status];}));
+    return JSON.stringify(this.entities().map(id=>{const x=this.sessionInfo(id,now),d=this.displayAnalysisFor(id,now);return [id,x.state,x.stale===true,x.unavailable===true,d?.status,d?.awaiting_refresh===true];}));
   }
   refreshSessionStatus(now=Date.now()){
     if(!this.config||!this._hass||!["Overview","Crypto","Stocks","Indices","Commodities","Signals"].includes(this.tab))return;
@@ -691,11 +691,16 @@ class MarketInsightsCard extends HTMLElement {
     if(this.category(id)!=="Crypto"||d?.quality?.status!=="data_gaps"||m?.model_version!=="crypto-monitor-0.2.0"||m.monitoring_only!==true||m.simulation_only!==true||!["degraded","insufficient_coverage","warming_up","stale_or_missing_latest","invalid_series"].includes(m.status)||!Number.isInteger(m.observations)||m.observations<0||m.observations>96||m.required_observations!==96||!Number.isInteger(m.window_buckets)||m.window_buckets<96||m.window_buckets>120||m.window_minutes!==m.window_buckets*15||m.coverage!==m.observations/m.window_buckets||!Array.isArray(m.missing_buckets)||m.missing_buckets.length!==m.window_buckets-m.observations||!Array.isArray(m.signals))return d;
     if(m.status==="degraded"&&(m.observations!==96||m.window_buckets===96||m.max_consecutive_gaps<1||m.max_consecutive_gaps>4||!Number.isInteger(m.max_consecutive_gaps)))return d;
     const observed=Date.parse(m.latest_observed_at),received=Date.parse(m.latest_received_at),computed=Date.parse(m.computed_at),end=Date.parse(m.window_end),start=Date.parse(m.window_start);
-    const fresh=[observed,received,computed,end,start].every(Number.isFinite)&&end-start===m.window_minutes*60000&&observed<=received&&received<=computed&&computed<=now&&now-observed<=1800000&&now-computed<=1800000&&end===Math.floor(now/900000)*900000&&observed>=end-900000&&observed<end;
+    // The collector runs at quarter + 5 minutes, not on the boundary.
+    // Keep only the last verified snapshot during a bounded refresh grace.
+    // Its observation and calculation still have the original 30m age cap.
+    const boundary=Math.floor(now/900000)*900000;
+    const awaitingRefresh=end===boundary-900000&&now-boundary<420000;
+    const fresh=[observed,received,computed,end,start].every(Number.isFinite)&&end-start===m.window_minutes*60000&&end===Math.floor(computed/900000)*900000&&observed<=received&&received<=computed&&computed<=now&&now-observed<=1800000&&now-computed<=1800000&&(end===boundary||awaitingRefresh)&&observed>=end-900000&&observed<end;
     const result={...m,quality:d.quality,watch_only:d.watch_only,strict_status:d.status,strict_observations:d.observations};
     if(m.status!=="degraded")return {...result,indicators:{},market_score:null,risk_score:null,signals:m.signals.map(x=>({...x,action:"blocked",reason:m.status}))};
     if(!fresh||this.number(id)===null)return {...result,status:"stale",indicators:{},market_score:null,risk_score:null,signals:(m.signals||[]).map(x=>({...x,action:"blocked",reason:"stale_or_missing_quote"}))};
-    return result;
+    return {...result,awaiting_refresh:awaitingRefresh};
   }
   monitoringNote(d){
     if(!d?.monitoring_only)return "";
@@ -703,7 +708,7 @@ class MarketInsightsCard extends HTMLElement {
     const gaps=d.missing_buckets.length,period=hours+"h"+(minutes?" "+minutes+"m":"");
     const detail=period+" · "+gaps+" "+(gaps===1?"gap":"gaps")+" · "+(d.coverage*100).toFixed(2)+"% coverage";
     const blocked=d.watch_only?"Strict model blocked":"Championship blocked";
-    return '<div class="monitoring-note" title="'+MI_ESC("Experimental monitoring · "+blocked+" · actual time coverage · no synthetic quotes")+'"><div class="muted signal-meta">'+MI_ESC(detail)+'</div><div class="monitoring-status analysis-warm">'+MI_ESC("Experimental · "+blocked)+'</div></div>';
+    return '<div class="monitoring-note" title="'+MI_ESC("Experimental monitoring · "+blocked+" · actual time coverage · no synthetic quotes"+(d.awaiting_refresh?" · awaiting scheduled refresh":""))+'"><div class="muted signal-meta">'+MI_ESC(detail)+'</div><div class="monitoring-status analysis-warm">'+MI_ESC("Experimental · "+blocked)+'</div>'+(d.awaiting_refresh?'<div class="muted signal-meta">Awaiting refresh</div>':"")+'</div>';
   }
   signalBadge(id){
     if(this._hass?.states[id]?.attributes?.international_equity===true||!["Crypto","Stocks"].includes(this.category(id)))return "";
