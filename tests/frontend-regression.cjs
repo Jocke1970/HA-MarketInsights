@@ -609,9 +609,10 @@ assert.match(source,/\.focus-market\.focus-full\{grid-column:1\/-1\}/);
 {
   const f=new Card();f.config={entities:[btc,stock]};
   const now=Date.now(),end=Math.floor(now/900000)*900000,iso=n=>new Date(n).toISOString();
-  const m={model_version:"crypto-monitor-0.1.0",monitoring_only:true,simulation_only:true,
-    status:"degraded",observations:95,required_observations:96,coverage:95/96,
-    timeframe:"15m · 24h monitoring",currency:"SEK",window_end:iso(end),
+  const m={model_version:"crypto-monitor-0.2.0",monitoring_only:true,simulation_only:true,
+    status:"degraded",observations:96,required_observations:96,coverage:96/97,
+    window_buckets:97,window_minutes:1455,window_start:iso(end-97*900000),missing_buckets:[iso(end-17*900000)],max_consecutive_gaps:1,
+    timeframe:"15m · adaptive monitoring",currency:"SEK",window_end:iso(end),
     latest_observed_at:iso(end-1000),latest_received_at:iso(end-500),computed_at:iso(now),
     signals:[{strategy:"combined",action:"buy",reason:"test"},{strategy:"rsi",action:"sell",reason:"test"}]};
   const strict={status:"warming_up",observations:16,required_observations:96,
@@ -624,8 +625,10 @@ assert.match(source,/\.focus-market\.focus-full\{grid-column:1\/-1\}/);
   assert.equal(f.displayAnalysisFor(btc,now).status,"degraded");
   assert.match(f.signalBadge(btc),/signalbadge up"[^>]*>BUY · DEGRADED/);
   const html=f.signalCenter();
-  assert.match(html,/95 \/ 96 obs/);
-  assert.match(html,/98.96% observed/);
+  assert.match(html,/96 \/ 96 obs/);
+  assert.match(html,/98.97% time coverage/);
+  assert.match(html,/24.25 h · 1 gaps/);
+  assert.match(html,/Strict 24h window 95 \/ 96/);
   assert.match(html,/Championship model blocked/);
   assert.doesNotMatch(html,/buy hold/i);
   assert.match(f.technical(btc),/Experimental monitoring/);
@@ -638,7 +641,20 @@ assert.match(source,/\.focus-market\.focus-full\{grid-column:1\/-1\}/);
   m.latest_observed_at=iso(end-1000);
   m.status="insufficient_coverage";
   assert.match(f.signalBadge(btc),/DATA GAPS/);
-  m.status="degraded";f._hass.states[btc].state="unavailable";
+  m.status="degraded";
+  m.max_consecutive_gaps=5;
+  assert.match(f.signalBadge(btc),/DATA GAPS/);
+  m.max_consecutive_gaps=1;
+  m.window_buckets=121;
+  assert.match(f.signalBadge(btc),/DATA GAPS/);
+  m.window_buckets=97;
+  m.status="insufficient_coverage";m.observations=95;m.window_buckets=120;m.window_minutes=1800;m.coverage=95/120;
+  m.missing_buckets=Array.from({length:25},(_,i)=>iso(end-(i+2)*900000));
+  assert.match(f.signalCenter(),/95 \/ 96 obs/);
+  assert.match(f.signalCenter(),/79.17% time coverage/);
+  assert.doesNotMatch(f.signalCenter(),/SELL · DEGRADED/);
+  m.status="degraded";m.observations=96;m.window_buckets=97;m.window_minutes=1455;m.coverage=96/97;m.missing_buckets=[iso(end-17*900000)];
+  f._hass.states[btc].state="unavailable";
   assert.match(f.signalBadge(btc),/STALE \/ MISSING/);
   assert.equal(f.displayAnalysisFor(stock).status,"ready");
   console.log("Gap-aware monitoring display regressions passed");

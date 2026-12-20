@@ -1,6 +1,7 @@
 """Experimental gap-aware *monitoring*, never a Championship execution model.
 
-The 24-hour horizon is fixed. No price is generated for a missing bucket.
+The adaptive horizon uses 96 real closes over 24–30 hours. No price is
+generated for a missing bucket.
 Elapsed UTC bucket steps change smoothing weights; RSI uses the net observed
 change per elapsed step (the within-gap path is unknown). Exact 60-minute
 momentum requires both endpoints. Volatility uses only observed adjacent
@@ -10,10 +11,10 @@ forecast confidence. The strict engine and its evidence remain untouched.
 """
 from math import isfinite, log, tanh
 from statistics import pstdev
-from .monitoring_window import select_window, WINDOW, INTERVAL
+from .monitoring_window import select_window, WINDOW, INTERVAL, MAX_WINDOW
 from .indicators import max_drawdown_pct
 
-MODEL_VERSION = "crypto-monitor-0.1.0"
+MODEL_VERSION = "crypto-monitor-0.2.0"
 STRATEGIES = ("combined", "rsi", "macd", "momentum", "trend")
 
 
@@ -112,8 +113,12 @@ def monitor(quotes, as_of):
             "monitoring_only":True,"simulation_only":True,
             "status":w.status,"observations":len(w.points),
             "required_observations":WINDOW,"coverage":w.coverage,
+            "window_buckets":w.window_buckets,"window_minutes":w.window_buckets*INTERVAL,
+            "observation_completion":len(w.points)/WINDOW,
+            "max_window_buckets":MAX_WINDOW,
+            "data_quality_pct":round(w.coverage*100,2),
             "interval_minutes":INTERVAL,"currency":"SEK",
-            "timeframe":"15m · 24h monitoring",
+            "timeframe":"15m · adaptive monitoring",
             "signal_at":w.window_end.isoformat(),"computed_at":as_of.isoformat(),
             "window_start":w.window_start.isoformat(),"window_end":w.window_end.isoformat(),
             "latest_observed_at":latest.observed_at.isoformat() if latest else None,

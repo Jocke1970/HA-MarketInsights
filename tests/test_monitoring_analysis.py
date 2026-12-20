@@ -9,7 +9,7 @@ from custom_components.market_insights.storage import QuoteStore
 from test_monitoring_window import quote, NOW
 
 def fixture(missing=(), pattern=lambda i: 100+0.12*(96-i)+sin(i/3)):
-    return [quote(i, price=str(pattern(i))) for i in range(110) if i not in missing]
+    return [quote(i, price=str(pattern(i))) for i in range(130) if i not in missing]
 
 class MonitoringAnalysisTests(unittest.TestCase):
     def test_complete_matches_strict(self):
@@ -28,14 +28,16 @@ class MonitoringAnalysisTests(unittest.TestCase):
         for gap in (17,4,95):
             m=monitor(fixture({gap}),NOW)
             self.assertEqual(m["status"],"degraded")
-            self.assertEqual(m["observations"],95)
-            self.assertEqual(m["coverage"],95/96)
-            self.assertEqual(m["gap_spanning_move_count"],0 if gap==95 else 1)
+            self.assertEqual(m["observations"],96)
+            self.assertEqual(m["window_minutes"],1455)
+            self.assertEqual(m["observation_completion"],1)
+            self.assertEqual(m["coverage"],96/97)
+            self.assertEqual(m["gap_spanning_move_count"],1)
             blocked={s["strategy"] for s in m["signals"] if s["action"]=="blocked"}
             self.assertEqual(blocked,{"combined","momentum"} if gap==4 else set())
 
     def test_fail_closed_and_risk(self):
-        for gaps in ({0},{5,6},{2,4,6,8,10}):
+        for gaps in ({0},{5,6,7,8,9},set(range(1,50,2))):
             m=monitor(fixture(gaps),NOW)
             self.assertTrue(all(s["action"]=="blocked" for s in m["signals"]))
             self.assertIsNone(m["market_score"])
@@ -49,7 +51,7 @@ class MonitoringAnalysisTests(unittest.TestCase):
             store.append(fixture({17}))
             baseline=calculate(store,["bitcoin"],NOW,analysis_only=True)
             result=baseline["analysis"]["crypto:bitcoin"]
-            self.assertEqual(result["monitoring"]["observations"],95)
+            self.assertEqual(result["monitoring"]["observations"],96)
             self.assertTrue(all(s["action"]=="blocked" for s in result["signals"] if s["strategy"]!="cash_only"))
             with patch("custom_components.market_insights.preseason.monitor",side_effect=RuntimeError("test failure")):
                 with self.assertLogs("custom_components.market_insights.preseason",level="ERROR"):
@@ -58,4 +60,4 @@ class MonitoringAnalysisTests(unittest.TestCase):
             self.assertEqual(baseline,strict)
             watch=calculate(store,["ethereum"],NOW,watch_coins=["bitcoin"],analysis_only=True)
             self.assertTrue(watch["analysis"]["crypto:bitcoin"]["watch_only"])
-            self.assertEqual(watch["analysis"]["crypto:bitcoin"]["monitoring"]["observations"],95)
+            self.assertEqual(watch["analysis"]["crypto:bitcoin"]["monitoring"]["observations"],96)

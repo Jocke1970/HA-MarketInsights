@@ -19,3 +19,27 @@ The 2026-12-20 HA snapshot reported 95/96 observed crypto buckets but only 16 co
 The independent `crypto-monitor-0.1.0` model uses elapsed-bucket EMA/MACD decay and time-weighted observed RSI changes. Momentum requires an actual quote at the exact 60-minute bucket; otherwise Combined and Momentum are blocked. Volatility uses adjacent observed returns only, largest observed net move includes gap-spanning moves, and observed drawdown is a lower bound. Bollinger requires 20 consecutive buckets; EMA200 is unavailable in this fixed window. Scores use provisional existing nominal weights, not calibrated predictions or confidence. The supplemental model is published only while strict quality reports data gaps, and explicitly labelled experimental/monitoring-only in Overview, Crypto, Signals and Technical analysis. Stale or unavailable prices cannot produce a current monitoring signal. No synthetic price, quote history modification, provider request or retrospective trade.
 
 Strict sensor scores, strategy decisions, backtesting, Championship execution, standings, rules and official activation remain unchanged. Stable promotion remains gated by HA acceptance and explicit approval. Synthetic regression cases compare complete windows to the frozen model and exercise the observed gap shape, but are not an empirical performance backtest. Live HA acceptance and historical comparison remain pending.
+
+## b24 candidate: adaptive observation window
+
+Supersedes the experimental b23 fixed-window fallback only. Select the most
+recent 96 distinct real completed UTC 15-minute buckets from at most 120
+quarters (30 hours). Expand from 24 hours only as necessary to reach 96;
+never select an older substitute beyond the cap, invent a quote, or
+double-count a duplicate. At most 24 missing buckets in 30 hours are
+permitted, with a provisional guard of at most four consecutive missing
+buckets (one hour unobserved). Fewer than 96 observations or a missing/stale
+latest completed bucket fail closed. Thus 96 observations in 100 buckets
+means 100% sample completion but only 96% time coverage over 25 hours.
+Report both, with the strict 24-hour quality shown separately. The coverage
+percentage is a data-quality measure, not a probability of a profitable signal.
+
+Version crypto-monitor-0.2.0 retains elapsed-bucket smoothing, exact 60-minute
+bucket reference, observed adjacent-return volatility and gap-spanning net moves.
+Observed drawdown and risk now span the actual adaptive horizon; they are not
+directly comparable to a fixed 24-hour score on degraded data. Long-gap
+unobserved volatility remains unknown. No adjustment of actual chart times,
+provider calls, history persistence, existing score sensors, official rules or
+simulation execution. Complete 24-hour windows still use the existing strict
+model in the UI. The test corpus is synthetic; no empirical historical
+performance comparison or live HA acceptance yet. Dev only until release approval.
