@@ -285,3 +285,16 @@ Back up HA and the MarketInsights data before upgrading. Full restart and browse
   Validate the API against live HA data and inspect the overlay on mobile
   and desktop; visual and HA runtime acceptance remain pending.
   See [transaction history](championship-transactions.md).
+
+## 2026.12.0b32 — Championship transaction details
+
+- Show committed simulated fills per strategy and selected Championship
+  period, including execution time, instrument, side, quantity, execution
+  price, gross, fee and cash delta. Bounded automatic page scanning and
+  explicit older-page continuation use the existing read-only b31 API.
+- Empty pages are not mistaken for an empty period while earlier pages remain;
+  changed report cutoffs require a reload and stale responses are discarded.
+- No changes to the execution engine, competition rules or official activation.
+  Restart HA and hard refresh. Test actual preseason trades and mobile layout
+  in HA; UI runtime and visual acceptance remain pending.
+  See [transaction history](championship-transactions.md).
