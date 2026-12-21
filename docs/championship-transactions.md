@@ -22,3 +22,16 @@ partial output on missing or corrupt projections.
 
 No UI is provided yet. HA runtime verification and actual historical
 comparison remain pending. A filled order is simulated, not financial advice.
+
+## Strategy detail UI (development)
+
+Selecting a strategy in Championship opens its statistics and simulated
+filled transaction history for the selected period. The view requests up to
+16 bounded interval pages per action or stops after at least 50 fills; an
+explicit "Visa äldre" continues. Empty recent pages are not treated as an
+empty period while older intervals remain. It shows simulated timestamp,
+instrument, side, quantity, execution price, gross, fee and cash delta in
+SEK. Loading errors and changed report cutoffs require a reload; stale
+responses are discarded when changing strategy or period. Only committed
+fills are shown, so period statistics including provisional evidence can
+differ. Real HA/browser and mobile acceptance remains pending.

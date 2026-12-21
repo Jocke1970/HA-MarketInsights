@@ -868,3 +868,17 @@ console.log("Accessible compact source status regressions passed");
  assert.match(source,/max-height:min\(65vh,480px\);overflow-y:auto/);
 }
 console.log("Compact status overlay regression passed");
+(async()=>{
+ const f=new Card();f.render=()=>{};f.tab="Championship";f.champPeriod="season";f.champStrategy="buy_hold";
+ let asOf="2026-12-21T20:45:00+00:00",calls=[];
+ f.preseason=()=>({state:"active",attributes:{mode:"persistent_preseason",run_id:"run",as_of:asOf}});
+ const trade={strategy:"buy_hold",execution:{status:"filled",executed_at:"2026-12-06T13:21:00Z",instrument:"crypto:bitcoin",action:"buy",quantity:"0.00413320",execution_price:"483399.917",gross:"1997.99",fee:"2.00",cash_delta:"-1999.99"}};
+ f._hass={states:{},callApi:async(method,url)=>{calls.push(url);const n=calls.length;return {schema:1,source:"committed_simulated_fills",simulation_only:true,official:false,strategy:"buy_hold",period:"season",run_id:"run",report_as_of:asOf,trades:n===3?[trade]:[],next_before:n<3?"2026-12-10T00:00:00+00:00":null};}};
+ await f.loadChampTrades();
+ assert.equal(calls.length,3);assert.equal(f.tradePages.length,3);assert.equal(f.tradeCursor,null);
+ const html=f.champTrades();assert.match(html,/SIMULERADE TRANSAKTIONER/);assert.match(html,/BITCOIN/);assert.match(html,/BUY/);assert.match(html,/Avgift SEK/);assert.doesNotMatch(html,/Inga genomförda/);
+ asOf="2026-12-21T21:00:00+00:00";assert.match(f.champTrades(),/Ladda transaktioner/);assert.doesNotMatch(f.champTrades(),/BITCOIN/);
+ f._hass.callApi=async()=>{throw Error("409")};await f.loadChampTrades();assert.match(f.champTrades(),/Kunde inte läsa/);
+ f._hass.callApi=async()=>({schema:1,source:"committed_simulated_fills",simulation_only:true,official:false,strategy:"buy_hold",period:"season",run_id:"run",report_as_of:asOf,trades:[],next_before:null});await f.loadChampTrades();assert.match(f.champTrades(),/Inga genomförda transaktioner/);
+ console.log("Championship transaction UI regressions passed");
+})().catch(err=>{console.error(err);process.exitCode=1;});
