@@ -271,3 +271,17 @@ Back up HA and the MarketInsights data before upgrading. Full restart and browse
 - Championship rules, official activation, data sources and watchlist limits
   remain unchanged. Restart HA and hard refresh; mobile and desktop visual
   acceptance and live index source behaviour remain pending.
+
+## 2026.12.0b31 — Read-only preseason transactions
+
+- Add authenticated, read-only paged API for committed simulated preseason
+  fills by strategy and period. Pages scan at most 96 committed intervals;
+  provisional and terminal preview fills are excluded. Report cutoff changes
+  require restarting pagination. No transaction UI yet.
+- Keep source-status details in a bounded scrollable overlay instead of
+  expanding the header.
+- No changes to Championship rules, official activation, stored trades,
+  provider collection or watchlist limits. Restart HA and hard refresh.
+  Validate the API against live HA data and inspect the overlay on mobile
+  and desktop; visual and HA runtime acceptance remain pending.
+  See [transaction history](championship-transactions.md).
