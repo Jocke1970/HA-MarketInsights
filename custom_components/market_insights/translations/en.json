@@ -55,6 +55,7 @@
       }
     },
     "error": {
+      "international_limit": "Maximum twenty Swedish listings. Remove a listing first.",
       "stock_budget": "Maximum eight Twelve Data instruments, including watchlist stocks and FX. Remove a watch or deselect an instrument first."
     }
   }

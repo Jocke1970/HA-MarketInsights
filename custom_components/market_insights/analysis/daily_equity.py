@@ -18,8 +18,8 @@ def assess_daily(history,now,*,listing=None):
         identity_ok=isinstance(history,dict) and valid_symbol(history.get("symbol")) and history.get("currency")=="USD"
         currency,zone="USD",NY
     else:
-        from ..market_registry import INTERNATIONAL_LISTINGS,MARKETS
-        identity_ok=(isinstance(history,dict) and INTERNATIONAL_LISTINGS.get(listing.provider_symbol)==listing
+        from ..market_registry import international_listing,MARKETS
+        identity_ok=(isinstance(history,dict) and international_listing(listing.provider_symbol)==listing
                      and history.get("symbol")==listing.provider_symbol and history.get("currency")==listing.currency)
         currency,zone=listing.currency,ZoneInfo(MARKETS[listing.market_id].timezone)
     if now.utcoffset() is None or not identity_ok or history.get("timeframe")!="1d" or history.get("source")!="easy_stock":

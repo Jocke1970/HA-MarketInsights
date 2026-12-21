@@ -437,7 +437,7 @@ assert.match(source,/\.focus-market\.focus-full\{grid-column:1\/-1\}/);
     if(failRead)throw Error("Reload in progress");
     return {watchlist:[zkj],stocks:[],core:["bitcoin"],limit:20,twelve_limit:8,twelve_count:7};
   }};
-  const initial=f.watchWorkspace();assert.match(initial,/Stocks \/ Aktier/);assert.match(initial,/Sök kryptovalutor/);
+  const initial=f.watchWorkspace();assert.match(initial,/USA \/ Nasdaq/);assert.match(initial,/Sverige \/ Stockholm/);assert.match(initial,/Sök kryptovalutor/);
   assert.match(initial,/data-watch-search disabled/);assert.equal(calls.length,0);
   await f.loadWatchlist();assert.equal(f.watchReady,true);assert.match(f.watchWorkspace(),/1 \/ 20/);
   assert.equal(calls.length,1);
@@ -695,3 +695,34 @@ assert.match(source,/\.focus-market\.focus-full\{grid-column:1\/-1\}/);
   assert.equal(f.displayAnalysisFor(btc,rollover+301000).status,"degraded");
   console.log("Gap-aware monitoring display regressions passed");
 }
+
+(async()=>{
+  const f=new Card();f.render=()=>{};f.tab="Watchlist";
+  const volvo={id:"VOLV-B.ST",symbol:"VOLV-B",name:"Volvo B",instrument_id:"equity:XSTO:VOLV-B"};
+  const sandvik={id:"SAND.ST",symbol:"SAND",name:"Sandvik",instrument_id:"equity:XSTO:SAND"};
+  let saved=[volvo],calls=[],failRead=false;
+  f._hass={user:{is_admin:true},callApi:async(method,path,body)=>{
+    calls.push({method,path,body});
+    if(path.includes("?type=swedish"))return {results:[sandvik,volvo]};
+    if(method==="POST"){
+      assert.equal(body.type,"swedish");
+      saved=body.action==="add"?[...saved,sandvik]:saved.filter(r=>r.id!==body.id);
+    }else if(failRead)throw Error("Reload in progress");
+    return {watchlist:[],stocks:[],swedish:saved,swedish_limit:20,international_enabled:true,core:[],limit:20,twelve_limit:8,twelve_count:8};
+  }};
+  await f.loadWatchlist();f.setWatchType("swedish");
+  assert.match(f.watchWorkspace(),/1 \/ 20/);
+  assert.match(f.watchWorkspace(),/equity:XSTO:VOLV-B/);
+  assert.match(f.watchWorkspace(),/Inga Twelve Data-platser används/);
+  f.watchQuery="Sand";await f.searchWatch();
+  assert.equal(calls.at(-1).path,"market_insights/watchlist?type=swedish&query=Sand");
+  await f.changeWatch("add","SAND.ST");assert.equal(f.watchSaved("SAND.ST"),true);
+  assert.equal(f.twelveCount,8);assert.match(f.watchWorkspace(),/2 \/ 20/);
+  assert.match(f.watchWorkspace(),/equity:XSTO:SAND/);
+  failRead=true;await f.loadWatchlist();assert.equal(f.watchSaved("SAND.ST"),true);
+  await f.changeWatch("remove","SAND.ST");assert.equal(f.watchSaved("SAND.ST"),false);
+  assert.equal(f.watchSaved("VOLV-B.ST"),true);assert.equal(f.twelveCount,8);
+  f.internationalEnabled=false;let n=calls.length;await f.changeWatch("add","SAND.ST");assert.equal(calls.length,n);
+  assert.match(f.watchWorkspace(),/Aktivera international equities/);
+  console.log("Swedish local Watchlist regressions passed");
+})().catch(err=>{console.error(err);process.exitCode=1;});

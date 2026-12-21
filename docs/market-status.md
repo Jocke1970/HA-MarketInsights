@@ -22,3 +22,9 @@ windows for chart layout are not an exchange-calendar or extended-hours feed.
 Historical equity SEK chart projections use only causal FX evidence, as
 described in [local history](local-history.md); existing live price logic
 is unchanged.
+
+### Swedish local Watchlist (b26 development)
+
+With international equities enabled in the integration options, Watchlist → Sverige / Stockholm searches enabled Easy Stock sensor entities already configured in Home Assistant. Add the desired symbol to Easy Stock first; MarketInsights neither searches the entire Stockholm exchange nor creates new Easy Stock entities. Search requires an unambiguous exact Yahoo-style `.ST` symbol and SEK currency; explicitly incompatible security types are rejected, but missing type metadata is not proof of equity identity. Stockholm MIC is expected, not independently verified.
+
+Up to 20 Swedish listings (including the original five) can be selected. Existing SE/DE/JP selections are preserved; the US Twelve Data credit budget is unchanged. Add/remove persists the selection in the integration options; removal does not delete the underlying Easy Stock entity or its existing history. New listings use a stable expected `equity:XSTO:<ticker>` identity, native SEK and the existing international collector and daily-history path. Discovery names are local metadata; saved dynamic listings may display their ticker in place of a company name. No new intraday strategy, FX conversion, or Championship participation is introduced.

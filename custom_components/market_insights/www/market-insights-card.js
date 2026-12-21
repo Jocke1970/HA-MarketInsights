@@ -15,7 +15,7 @@ const MI_REGULAR={
   HK:["Asia/Hong_Kong",[[570,720],[780,960]]]
 };
 class MarketInsightsCard extends HTMLElement {
-  constructor(){super();this.attachShadow({mode:"open"});this.period=24;this.external=false;this.chartTimePreference="trading";this.historyResolution="observed";try{if(localStorage.getItem("marketinsights.chartTime")==="calendar")this.chartTimePreference="calendar";}catch(e){}this.historyCurrency="SEK";try{this.historyCurrency=localStorage.getItem("marketinsights.currency")==="USD"?"USD":"SEK";}catch(e){}this.hiddenOverview=new Set();try{this.hiddenOverview=new Set(JSON.parse(localStorage.getItem("marketinsights.hiddenOverview")||"[]"));}catch(e){}this.customStart="";this.customEnd="";this.historySource="HA Recorder";this.tab="Overview";this.champPeriod="season";this.champStrategy=null;this.curveData=null;this.curveKey="";this.curveRequest=0;this.curveLoading=false;this.curveError="";this.curveHidden=new Set();this.selected=null;this.history=[];this.request=0;this.historyKey="";this.error="";this.loading=false;this.open=new Set();this.chartPanel=null;this.detailOpen=false;this.sparkPoints={};this.tickerPaused=false;this.fxPrefs={};try{this.fxPrefs=JSON.parse(localStorage.getItem("marketinsights.fxPrefs")||"{}")||{};}catch(e){}this.indexPrefs={};try{this.indexPrefs=JSON.parse(localStorage.getItem("marketinsights.indexPrefs")||"{}")||{};}catch(e){}this.discovery=null;this.discoveryType="crypto";this.discoveryReadAt=0;this.discoveryBusy=false;this.discoveryError="";this.discoverySort="score";this.watchQuery="";this.watchType="crypto";try{if(localStorage.getItem("marketinsights.watchType")==="stock")this.watchType="stock";}catch(e){}this.stockRows=[];this.watchResults=[];this.watchRows=[];this.watchCore=[];this.watchLimit=null;this.twelveLimit=null;this.twelveCount=null;this.watchReady=false;this.watchSearched=null;this.watchNotice="";this.watchError="";this.watchBusy=false;this.watchOperation="";this.lab=null;this.labBusy=false;this.labError="";this.labReports=[];this.labResult=null;this.labStrategy="combined";this.trends={};this.trendSpans={};this.trendKey="";this.trendRequest=0; this.marketMode="auto";this.marketPins=new Set();this.marketManual={};this.stockFocusMode="focus";this.stockFocusOrder={};this.stockFocusHighlights=new Set();try{if(localStorage.getItem("marketinsights.stockFocus")==="original")this.stockFocusMode="original";}catch(e){}try{const p=JSON.parse(localStorage.getItem("marketinsights.marketFocus")||"{}");if(["auto","manual","all"].includes(p.mode))this.marketMode=p.mode;this.marketPins=new Set(Array.isArray(p.pins)?p.pins.filter(x=>typeof x==="string"):[]);this.marketManual=Object.fromEntries(Object.entries(p.manual||{}).filter(([k,v])=>typeof v==="boolean"));}catch(e){} }
+  constructor(){super();this.attachShadow({mode:"open"});this.period=24;this.external=false;this.chartTimePreference="trading";this.historyResolution="observed";try{if(localStorage.getItem("marketinsights.chartTime")==="calendar")this.chartTimePreference="calendar";}catch(e){}this.historyCurrency="SEK";try{this.historyCurrency=localStorage.getItem("marketinsights.currency")==="USD"?"USD":"SEK";}catch(e){}this.hiddenOverview=new Set();try{this.hiddenOverview=new Set(JSON.parse(localStorage.getItem("marketinsights.hiddenOverview")||"[]"));}catch(e){}this.customStart="";this.customEnd="";this.historySource="HA Recorder";this.tab="Overview";this.champPeriod="season";this.champStrategy=null;this.curveData=null;this.curveKey="";this.curveRequest=0;this.curveLoading=false;this.curveError="";this.curveHidden=new Set();this.selected=null;this.history=[];this.request=0;this.historyKey="";this.error="";this.loading=false;this.open=new Set();this.chartPanel=null;this.detailOpen=false;this.sparkPoints={};this.tickerPaused=false;this.fxPrefs={};try{this.fxPrefs=JSON.parse(localStorage.getItem("marketinsights.fxPrefs")||"{}")||{};}catch(e){}this.indexPrefs={};try{this.indexPrefs=JSON.parse(localStorage.getItem("marketinsights.indexPrefs")||"{}")||{};}catch(e){}this.discovery=null;this.discoveryType="crypto";this.discoveryReadAt=0;this.discoveryBusy=false;this.discoveryError="";this.discoverySort="score";this.watchQuery="";this.watchType="crypto";try{const saved=localStorage.getItem("marketinsights.watchType");if(["stock","swedish"].includes(saved))this.watchType=saved;}catch(e){}this.stockRows=[];this.swedishRows=[];this.swedishLimit=null;this.internationalEnabled=false;this.watchResults=[];this.watchRows=[];this.watchCore=[];this.watchLimit=null;this.twelveLimit=null;this.twelveCount=null;this.watchReady=false;this.watchSearched=null;this.watchNotice="";this.watchError="";this.watchBusy=false;this.watchOperation="";this.lab=null;this.labBusy=false;this.labError="";this.labReports=[];this.labResult=null;this.labStrategy="combined";this.trends={};this.trendSpans={};this.trendKey="";this.trendRequest=0; this.marketMode="auto";this.marketPins=new Set();this.marketManual={};this.stockFocusMode="focus";this.stockFocusOrder={};this.stockFocusHighlights=new Set();try{if(localStorage.getItem("marketinsights.stockFocus")==="original")this.stockFocusMode="original";}catch(e){}try{const p=JSON.parse(localStorage.getItem("marketinsights.marketFocus")||"{}");if(["auto","manual","all"].includes(p.mode))this.marketMode=p.mode;this.marketPins=new Set(Array.isArray(p.pins)?p.pins.filter(x=>typeof x==="string"):[]);this.marketManual=Object.fromEntries(Object.entries(p.manual||{}).filter(([k,v])=>typeof v==="boolean"));}catch(e){} }
   connectedCallback(){
     // HA may not emit another MarketInsights state update when a source goes
     // quiet. Refresh presentation on an evidence transition, without polling.
@@ -895,14 +895,14 @@ class MarketInsightsCard extends HTMLElement {
   }
   watchCanEdit(){return this._hass?.user?.is_admin!==false;}
   watchCapacity(type=this.watchType){
-    return type==="stock"?{used:this.twelveCount,limit:this.twelveLimit}:{used:this.watchReady?this.watchRows.length:null,limit:this.watchLimit};
+    return type==="swedish"?{used:this.watchReady?this.swedishRows.length:null,limit:this.swedishLimit}:type==="stock"?{used:this.twelveCount,limit:this.twelveLimit}:{used:this.watchReady?this.watchRows.length:null,limit:this.watchLimit};
   }
   watchFull(type=this.watchType){
     const c=this.watchCapacity(type);
     return Number.isInteger(c.used)&&Number.isInteger(c.limit)&&c.used>=c.limit;
   }
   watchSaved(id,type=this.watchType){
-    return (type==="stock"?this.stockRows:this.watchRows).some(r=>r.id===id);
+    return (type==="swedish"?this.swedishRows:type==="stock"?this.stockRows:this.watchRows).some(r=>r.id===id);
   }
   watchCoreItem(id,type=this.watchType){return type==="crypto"&&this.watchCore.includes(id);}
   watchSanitizeRows(rows){
@@ -915,14 +915,14 @@ class MarketInsightsCard extends HTMLElement {
     this.watchBusy=true;this.watchOperation="load";this.watchError="";if(this.tab==="Watchlist")this.render();
     try{
       const r=await this._hass.callApi("GET","market_insights/watchlist");
-      const crypto=this.watchSanitizeRows(r.watchlist),stocks=this.watchSanitizeRows(r.stocks);
-      this.watchRows=crypto;this.stockRows=stocks;this.watchCore=Array.isArray(r.core)?r.core.filter(x=>typeof x==="string"):[];
+      const crypto=this.watchSanitizeRows(r.watchlist),stocks=this.watchSanitizeRows(r.stocks),swedish=this.watchSanitizeRows(r.swedish??[]);
+      this.watchRows=crypto;this.stockRows=stocks;this.swedishRows=swedish;this.swedishLimit=this.watchCount(r.swedish_limit);this.internationalEnabled=r.international_enabled===true;this.watchCore=Array.isArray(r.core)?r.core.filter(x=>typeof x==="string"):[];
       this.watchLimit=this.watchCount(r.limit);this.twelveLimit=this.watchCount(r.twelve_limit);this.twelveCount=this.watchCount(r.twelve_count);this.watchReady=true;
     }catch(e){this.watchError="Kunde inte läsa aktuell bevakning."+(this.watchReady?" Tidigare sparad lista behålls.":" Försök igen när integrationen är tillgänglig."); }
     finally{this.watchBusy=false;this.watchOperation="";if(this.tab==="Watchlist")this.render();}
   }
   setWatchType(type){
-    if(this.watchBusy||!["crypto","stock"].includes(type)||type===this.watchType)return;
+    if(this.watchBusy||!["crypto","stock","swedish"].includes(type)||type===this.watchType)return;
     this.watchType=type;this.watchQuery="";this.watchResults=[];this.watchSearched=null;this.watchError="";this.watchNotice="";
     try{localStorage.setItem("marketinsights.watchType",type);}catch(e){}
     this.render();
@@ -936,23 +936,25 @@ class MarketInsightsCard extends HTMLElement {
     try{
       const r=await this._hass.callApi("GET","market_insights/watchlist?type="+type+"&query="+encodeURIComponent(query));
       if(this.watchType===type&&this.watchQuery.trim()===query){this.watchResults=this.watchSanitizeRows(r.results);this.watchSearched=query;}
-    }catch(e){this.watchError=type==="stock"?"Aktiesökning misslyckades. Kontrollera Twelve Data och API-budget.":"Kryptosökning misslyckades. Kontrollera CoinGecko och API-budget.";}
+    }catch(e){this.watchError=type==="swedish"?"Lokal Easy Stock-sökning misslyckades.":type==="stock"?"Aktiesökning misslyckades. Kontrollera Twelve Data och API-budget.":"Kryptosökning misslyckades. Kontrollera CoinGecko och API-budget.";}
     finally{this.watchBusy=false;this.watchOperation="";if(this.tab==="Watchlist")this.render();}
   }
   async changeWatch(action,id){
     const type=this.watchType;
     if(this.watchBusy||!this.watchReady||!this.watchCanEdit()||!["add","remove"].includes(action))return;
-    if(action==="add"&&(this.watchFull(type)||this.watchSaved(id,type)||this.watchCoreItem(id,type)||!this.watchResults.some(r=>r.id===id)))return;
+    if(action==="add"&&((type==="swedish"&&!this.internationalEnabled)||this.watchFull(type)||this.watchSaved(id,type)||this.watchCoreItem(id,type)||!this.watchResults.some(r=>r.id===id)))return;
     if(action==="remove"&&!this.watchSaved(id,type))return;
     this.watchBusy=true;this.watchOperation=action;this.watchNotice="";this.watchError="";this.render();
     try{
       const previousStocks=this.stockRows.length;
       const r=await this._hass.callApi("POST","market_insights/watchlist",{action,id,type});
       const crypto=this.watchSanitizeRows(r.watchlist),stocks=this.watchSanitizeRows(r.stocks);
-      const saved=(type==="stock"?stocks:crypto).some(row=>row.id===id);
+      const swedish=this.watchSanitizeRows(r.swedish??this.swedishRows);
+      const saved=(type==="swedish"?swedish:type==="stock"?stocks:crypto).some(row=>row.id===id);
       // Acknowledge only what the backend confirms. A reload-related GET failure
       // must not roll back this confirmed response or switch the search type.
-      this.watchRows=crypto;this.stockRows=stocks;
+      this.watchRows=crypto;this.stockRows=stocks;this.swedishRows=swedish;
+      if(r.international_enabled!==undefined)this.internationalEnabled=r.international_enabled===true;
       if(Number.isInteger(this.twelveCount))this.twelveCount=Math.max(0,this.twelveCount+stocks.length-previousStocks);
       if(saved!==(action==="add"))throw Error("Watchlist response did not confirm the change");
       this.watchNotice=(action==="add"?"Tillagd":"Borttagen")+": "+id+" · Sparat. Integrationen laddas om.";
@@ -961,23 +963,23 @@ class MarketInsightsCard extends HTMLElement {
   }
   toggleOverview(id){if(this.hiddenOverview.has(id))this.hiddenOverview.delete(id);else this.hiddenOverview.add(id);try{localStorage.setItem("marketinsights.hiddenOverview",JSON.stringify([...this.hiddenOverview]));}catch(e){}this.render();}
   watchWorkspace(){
-    const stock=this.watchType==="stock",rows=stock?this.stockRows:this.watchRows,capacity=this.watchCapacity(),full=this.watchFull(),canEdit=this.watchCanEdit(),busy=this.watchBusy;
+    const swedish=this.watchType==="swedish",stock=this.watchType==="stock",equity=stock||swedish,rows=swedish?this.swedishRows:stock?this.stockRows:this.watchRows,capacity=this.watchCapacity(),full=this.watchFull(),canEdit=this.watchCanEdit(),busy=this.watchBusy;
     const slots=Number.isInteger(capacity.used)&&Number.isInteger(capacity.limit),count=slots?capacity.used+" / "+capacity.limit:"—",remaining=slots?Math.max(0,capacity.limit-capacity.used):null;
     const buttonDisabled=busy||!canEdit||!this.watchReady;
-    const info=r=>'<div class="watch-instrument"><strong>'+MI_ESC(r.symbol)+'</strong><span>'+MI_ESC(r.name)+'</span><small>'+MI_ESC(stock?("NASDAQ · "+(r.mic_code||"XNAS")+" · USD"):r.id)+'</small></div>';
+    const info=r=>'<div class="watch-instrument"><strong>'+MI_ESC(r.symbol)+'</strong><span>'+MI_ESC(r.name)+'</span><small>'+MI_ESC(swedish?("Stockholm · "+r.id+" · SEK"):stock?("NASDAQ · "+(r.mic_code||"XNAS")+" · USD"):r.id)+'</small></div>';
     const savedRow=r=>{
-      const key=stock?"equity:XNAS:"+r.id:r.id;
+      const key=swedish?r.instrument_id:stock?"equity:XNAS:"+r.id:r.id;
       return '<div class="watch-row watch-saved-row">'+info(r)+'<div class="watch-actions"><label class="overview-toggle"><input type="checkbox" data-overview-coin="'+MI_ESC(key)+'" '+(!this.hiddenOverview.has(key)?"checked":"")+'> Overview</label><button class="watch-remove" data-watch-action="remove" data-watch-id="'+MI_ESC(r.id)+'" aria-label="Ta bort '+MI_ESC(r.symbol)+'" '+(buttonDisabled?"disabled":"")+'>Ta bort</button></div></div>';
     };
     const resultRow=r=>{
-      const watched=this.watchSaved(r.id),core=this.watchCoreItem(r.id),blocked=buttonDisabled||full||watched||core;
+      const watched=this.watchSaved(r.id),core=this.watchCoreItem(r.id),blocked=buttonDisabled||full||watched||core||(swedish&&!this.internationalEnabled);
       return '<div class="watch-row">'+info(r)+'<button class="watch-add" data-watch-action="add" data-watch-id="'+MI_ESC(r.id)+'" aria-label="'+MI_ESC((watched?"Bevakas: ":core?"Basvaluta: ":full?"Bevakningen full: ":"Lägg till ")+r.symbol)+'" '+(blocked?"disabled":"")+'>'+(watched?"✓ Bevakas":core?"Basvaluta":full?"Fullt":"+ Lägg till")+'</button></div>';
     };
-    const types=[["crypto","Crypto","CoinGecko"],["stock","Stocks / Aktier","NASDAQ · Twelve Data"]].map(([t,label,source])=>'<button class="watch-type '+(t===this.watchType?"active":"")+'" data-watch-type="'+t+'" aria-pressed="'+(t===this.watchType)+'" '+(busy?"disabled":"")+'><strong>'+label+'</strong><small>'+source+'</small></button>').join("");
+    const types=[["crypto","Crypto","CoinGecko"],["stock","USA / Nasdaq","Twelve Data"],["swedish","Sverige / Stockholm","Easy Stock · SEK"]].map(([t,label,source])=>'<button class="watch-type '+(t===this.watchType?"active":"")+'" data-watch-type="'+t+'" aria-pressed="'+(t===this.watchType)+'" '+(busy?"disabled":"")+'><strong>'+label+'</strong><small>'+source+'</small></button>').join("");
     const messages=(this.watchError?'<div class="watch-message watch-error" role="alert">'+MI_ESC(this.watchError)+'</div>':"")+(this.watchNotice?'<div class="watch-message watch-success" role="status">'+MI_ESC(this.watchNotice)+'</div>':"");
     const resultTitle=this.watchSearched===null?"":'<div class="watch-section-title"><strong>Sökresultat</strong><small role="status">'+this.watchResults.length+' träffar · '+MI_ESC(this.watchSearched)+'</small></div>';
-    const results=this.watchOperation==="search"?'<p class="watch-empty" role="status">Söker hos '+(stock?"Twelve Data":"CoinGecko")+'…</p>':this.watchSearched!==null?resultTitle+(this.watchResults.length?this.watchResults.map(resultRow).join(""):'<p class="watch-empty">Inga träffar.</p>'):"";
-    return '<div class="panel watch-panel"><div class="watch-header"><div><h3>Watchlist</h3><div class="muted">Bevakning utanför Championship · historik bevaras</div></div><button class="watch-refresh" data-watch-refresh aria-label="Läs in bevakning igen" '+(busy?"disabled":"")+'>↻ Uppdatera</button></div><div class="watch-type-picker" role="group" aria-label="Välj instrumenttyp">'+types+'</div><div class="watch-capacity"><div><small>'+(stock?"Twelve Data · aktier + FX":"Extra kryptovalutor")+'</small><strong>'+count+'</strong></div>'+(remaining===null?'<span>Kapacitet ej hämtad</span>':'<span class="'+(full?"watch-full":"")+'">'+(full?"Bevakningen är full":remaining+" lediga platser")+'</span>')+'</div>'+(!canEdit?'<div class="watch-message">Administratör krävs för att lägga till eller ta bort instrument.</div>':"")+messages+'<div class="watch-columns"><section class="watch-section"><div class="watch-section-title"><strong>Sök '+(stock?"aktier":"kryptovalutor")+'</strong><small>'+(stock?"NASDAQ · USD":"CoinGecko")+'</small></div><label class="watch-search-label" for="mi-watch-query">'+(stock?"Aktienamn eller ticker":"Namn, symbol eller CoinGecko-ID")+'</label><div class="watch-search"><input id="mi-watch-query" data-watch-query type="search" maxlength="100" placeholder="'+(stock?"Ex. Broadcom eller AVGO":"Ex. Bitcoin eller BTC")+'" value="'+MI_ESC(this.watchQuery)+'"><button data-watch-search '+(busy||!this.watchQueryValid()?"disabled":"")+'>'+(this.watchOperation==="search"?"Söker…":"Sök")+'</button></div>'+results+'</section><section class="watch-section"><div class="watch-section-title"><strong>Bevakade '+(stock?"aktier":"kryptovalutor")+'</strong><small>'+(this.watchReady?rows.length+" st":"—")+'</small></div>'+(rows.length?rows.map(savedRow).join(""):'<p class="watch-empty">'+(this.watchOperation==="load"?"Läser bevakning…":this.watchReady?"Inga extra instrument ännu.":"Bevakningen har inte lästs in.")+'</p>')+'</section></div></div>';
+    const results=this.watchOperation==="search"?'<p class="watch-empty" role="status">Söker hos '+(swedish?"Easy Stock (lokalt)":stock?"Twelve Data":"CoinGecko")+'…</p>':this.watchSearched!==null?resultTitle+(this.watchResults.length?this.watchResults.map(resultRow).join(""):'<p class="watch-empty">Inga träffar.</p>'):"";
+    return '<div class="panel watch-panel"><div class="watch-header"><div><h3>Watchlist</h3><div class="muted">Bevakning utanför Championship · historik bevaras</div></div><button class="watch-refresh" data-watch-refresh aria-label="Läs in bevakning igen" '+(busy?"disabled":"")+'>↻ Uppdatera</button></div><div class="watch-type-picker" role="group" aria-label="Välj instrumenttyp">'+types+'</div><div class="watch-capacity"><div><small>'+(swedish?"Lokala svenska aktier":stock?"Twelve Data · aktier + FX":"Extra kryptovalutor")+'</small><strong>'+count+'</strong></div>'+(remaining===null?'<span>Kapacitet ej hämtad</span>':'<span class="'+(full?"watch-full":"")+'">'+(full?"Bevakningen är full":remaining+" lediga platser")+'</span>')+'</div>'+(!canEdit?'<div class="watch-message">Administratör krävs för att lägga till eller ta bort instrument.</div>':"")+messages+(swedish?'<div class="muted">Söker endast bland konfigurerade Easy Stock-sensorer med .ST och SEK. Börs och instrumenttyp är inte verifierade. Inga Twelve Data-platser används.'+(!this.internationalEnabled?" Aktivera international equities i integrationens inställningar först.":"")+'</div>':"")+'<div class="watch-columns"><section class="watch-section"><div class="watch-section-title"><strong>Sök '+(equity?"aktier":"kryptovalutor")+'</strong><small>'+(swedish?"Stockholm · SEK":stock?"NASDAQ · USD":"CoinGecko")+'</small></div><label class="watch-search-label" for="mi-watch-query">'+(equity?"Aktienamn eller ticker":"Namn, symbol eller CoinGecko-ID")+'</label><div class="watch-search"><input id="mi-watch-query" data-watch-query type="search" maxlength="100" placeholder="'+(swedish?"Ex. Volvo eller VOLV-B.ST":stock?"Ex. Broadcom eller AVGO":"Ex. Bitcoin eller BTC")+'" value="'+MI_ESC(this.watchQuery)+'"><button data-watch-search '+(busy||!this.watchQueryValid()?"disabled":"")+'>'+(this.watchOperation==="search"?"Söker…":"Sök")+'</button></div>'+results+'</section><section class="watch-section"><div class="watch-section-title"><strong>Bevakade '+(equity?"aktier":"kryptovalutor")+'</strong><small>'+(this.watchReady?rows.length+" st":"—")+'</small></div>'+(rows.length?rows.map(savedRow).join(""):'<p class="watch-empty">'+(this.watchOperation==="load"?"Läser bevakning…":this.watchReady?"Inga extra instrument ännu.":"Bevakningen har inte lästs in.")+'</p>')+'</section></div></div>';
   }
   initLab(){
     if(this.lab)return;
@@ -1117,7 +1119,7 @@ class MarketInsightsCard extends HTMLElement {
       .watch-header h3{margin:0 0 3px;font-size:18px}
       .watch-panel button{font:inherit;font-size:12px;line-height:1.3;border-radius:8px;background:#172536;border:1px solid #304358;color:#e9f1fc;cursor:pointer;padding:7px 10px;min-height:32px}
       .watch-panel button:disabled{opacity:.55;cursor:default}
-      .watch-type-picker{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+      .watch-type-picker{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px}
       .watch-panel .watch-type{text-align:left;padding:10px 12px;display:flex;flex-direction:column;gap:3px;min-width:0}
       .watch-type strong{font-size:14px;overflow-wrap:anywhere}
       .watch-type small{font-size:10px;color:#91a5bd;overflow-wrap:anywhere}

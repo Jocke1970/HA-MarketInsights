@@ -2,6 +2,7 @@
 
 No provider requests, calendar inference, new collectors or quote-ID migration.
 """
+import re
 from dataclasses import dataclass,asdict,replace
 from types import MappingProxyType
 from zoneinfo import ZoneInfo
@@ -125,11 +126,33 @@ INTERNATIONAL_CANDIDATES=tuple(Listing("equity:"+mic+":"+symbol,symbol,name,"equ
 INTERNATIONAL_LISTINGS=MappingProxyType({c.provider_symbol:replace(c,capability="international_equity",candidate_only=False)
                                        for c in INTERNATIONAL_CANDIDATES})
 
-def enabled_international(options):
+MAX_SWEDISH=20
+SWEDISH_SYMBOL=re.compile(r"[A-Z0-9][A-Z0-9]{0,11}(?:-[A-Z0-9]{1,6})?\.ST")
+
+def international_listing(symbol):
+    """Stable expected identity, not proof of exchange/type."""
+    if not isinstance(symbol,str):
+        raise ValueError("Invalid international symbol")
+    if symbol in INTERNATIONAL_LISTINGS:
+        return INTERNATIONAL_LISTINGS[symbol]
+    if not SWEDISH_SYMBOL.fullmatch(symbol):
+        raise ValueError("Invalid international symbol")
+    ticker=symbol[:-3]
+    return Listing("equity:XSTO:"+ticker,ticker,ticker,"equity","SE","SEK","XSTO",
+                   symbol,"international_equity")
+
+def configured_international(options):
     selected=options.get("international_symbols",[])
-    if not isinstance(selected,list) or any(not isinstance(s,str) or s not in INTERNATIONAL_LISTINGS for s in selected):
+    if not isinstance(selected,list) or len(selected)>MAX_SWEDISH+4 or any(not isinstance(s,str) for s in selected):
         raise ValueError("Invalid international symbol selection")
-    return [INTERNATIONAL_LISTINGS[s] for s in dict.fromkeys(selected)] if options.get("international_enabled",False) is True else []
+    listings=[international_listing(s) for s in dict.fromkeys(selected)]
+    if sum(l.market_id=="SE" for l in listings)>MAX_SWEDISH:
+        raise ValueError("Swedish watchlist limit exceeded")
+    return listings
+
+def enabled_international(options):
+    listings=configured_international(options)
+    return listings if options.get("international_enabled",False) is True else []
 
 def session_metadata(market_id,source,*,provider_state=None,market_open=None,source_ok=False):
     """Separate trading schedule evidence from source data freshness."""
@@ -191,6 +214,9 @@ def registry_snapshot(options):
         listing=INTERNATIONAL_LISTINGS[candidate.provider_symbol]
         enabled=listing.provider_symbol in enabled_global
         add(listing if enabled else candidate,enabled,role="monitoring" if enabled else "future_candidate")
+    for listing in enabled_international(options):
+        if listing.provider_symbol not in INTERNATIONAL_LISTINGS:
+            add(listing,True,role="monitoring")
     markets=[]
     for market in MARKETS.values():
         members=[r for r in rows if r["market_id"]==market.id]

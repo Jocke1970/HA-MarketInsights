@@ -2,15 +2,16 @@
 from datetime import date
 from zoneinfo import ZoneInfo
 from .easy_stock_equity import positive
-from ..market_registry import INTERNATIONAL_LISTINGS,MARKETS
+from ..market_registry import international_listing,MARKETS
+from ..swedish_watchlist import equity_type_allowed
 
 def _check(listing):
-    if INTERNATIONAL_LISTINGS.get(listing.provider_symbol)!=listing:
+    if international_listing(listing.provider_symbol)!=listing:
         raise ValueError("Unregistered listing")
 
 def normalize(listing,state,attrs,entity_id,updated,now):
     _check(listing)
-    if attrs.get("symbol")!=listing.provider_symbol or attrs.get("currency")!=listing.currency:
+    if attrs.get("symbol")!=listing.provider_symbol or attrs.get("currency")!=listing.currency or (listing.market_id=="SE" and not equity_type_allowed(attrs)):
         raise ValueError("Unexpected symbol or currency")
     if updated.utcoffset() is None or now.utcoffset() is None or updated>now:
         raise ValueError("Invalid source timestamps")
@@ -66,7 +67,7 @@ def build_record(listing,states,caches,now):
         except (ValueError,TypeError,ArithmeticError):
             result["status"]="invalid_source"
             # Identity conflict blocks both; missing price alone must not block daily.
-            if attrs.get("symbol")!=listing.provider_symbol or attrs.get("currency")!=listing.currency:
+            if attrs.get("symbol")!=listing.provider_symbol or attrs.get("currency")!=listing.currency or (listing.market_id=="SE" and not equity_type_allowed(attrs)):
                 return result
     if len(caches)==1:
         symbol,currency,rows=caches[0]
