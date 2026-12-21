@@ -199,3 +199,20 @@ Back up HA and the MarketInsights data before upgrading. Full restart and browse
 - No changes to history, collection, analysis calculations, Championship
   rules or official activation. HA runtime acceptance of the refresh fix
   remains pending; restart and hard refresh after updating.
+
+## 2026.12.0b26 — Swedish local Watchlist
+
+- Separate Sverige / Stockholm Watchlist tab, with local search by ticker
+  or name across enabled Easy Stock sensors. Requires an unambiguous .ST
+  symbol and SEK currency; exchange and missing security-type metadata are
+  not independently verified. Not an exchange-wide search.
+- Persist add/remove selections in integration options, up to 20 Swedish
+  listings including the original five; preserve DE/JP selections, existing
+  US and crypto watchlists, and the Twelve Data budget. International
+  equities must be enabled. Removing a selection does not delete its source
+  entity or history.
+- Reuse stable expected listing identities, international collection and
+  daily history. No new intraday strategy or participation in Championship.
+- Restart HA and hard refresh after updating. Verify existing Swedish
+  stocks, local search/add/remove, Overview selection and daily charts on
+  HA; live runtime acceptance is pending. See [market status](market-status.md).
