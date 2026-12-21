@@ -55,3 +55,16 @@ actionable. EMA200 is shown only when 200 closes exist. A signal marked
 1D describes the latest completed daily observation, not the live price.
 This development does not enable an intraday Swedish model: HA state
 update timestamps are not verified exchange observation timestamps.
+
+### Source timestamps (b28 development)
+
+Market cards, index header chips and FX display the last available source
+evidence in the configured HA timezone. CoinGecko, Twelve Data and direct
+Yahoo use the explicit observed timestamp when provided; Easy Stock shows
+its source entity's HA-state timestamp, which does not establish when the
+exchange last traded. Full date/time and receipt time are in the tooltip,
+with the MarketInsights entity's update time labelled separately. Missing,
+future or inconsistent source timestamps are not substituted by the
+dashboard render time. Closed markets can show old price observations.
+No additional provider calls are made. System provider diagnostics include
+commodities.

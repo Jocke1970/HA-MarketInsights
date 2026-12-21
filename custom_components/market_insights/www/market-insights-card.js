@@ -473,7 +473,7 @@ class MarketInsightsCard extends HTMLElement {
       const quote='<div class="asset-quote"><strong>'+(value===null?"—":this.priceText(e,value))+'</strong><small>'+MI_ESC(unit)+'</small></div>';
       const details='<div class="asset-details">'+this.trend(e)+this.sessionBadge(e,now)+'</div>';
       const extra=this.signalBadge(e)+this.stockFocusBadge(e,now);
-      return '<button class="asset compact '+(e===id&&this.detailOpen?"active":"")+'" data-entity="'+MI_ESC(e)+'" aria-expanded="'+(e===id&&this.detailOpen)+'">'+heading+quote+(secondary?'<div class="asset-secondary">'+secondary+'</div>':"")+this.sparkline(e)+details+(extra?'<div class="asset-extra">'+extra+'</div>':"")+'</button>';
+      return '<button class="asset compact '+(e===id&&this.detailOpen?"active":"")+'" data-entity="'+MI_ESC(e)+'" aria-expanded="'+(e===id&&this.detailOpen)+'">'+heading+quote+(secondary?'<div class="asset-secondary">'+secondary+'</div>':"")+this.sparkline(e)+details+this.sourceTimeBadge(e,now)+(extra?'<div class="asset-extra">'+extra+'</div>':"")+'</button>';
     }).join("")||'<div class="muted">Inga MarketInsights-prissensorer hittades.</div>';
   }
   trend(id){
@@ -767,13 +767,35 @@ class MarketInsightsCard extends HTMLElement {
   changeIndexPref(id,key,checked){const instrument=this._hass?.states[id]?.attributes?.instrument_id;if(!instrument?.startsWith("index:"))return;this.indexPrefs[instrument]={...this.indexPrefs[instrument],[key]:checked};try{localStorage.setItem("marketinsights.indexPrefs",JSON.stringify(this.indexPrefs));}catch(e){}this.render();}
   trendValue(id){if(this._hass?.states[id]?.attributes?.international_equity===true||["Indices","Commodities"].includes(this.category(id))){const v=this._hass?.states[id]?.attributes?.change_percent;return this.number(id)!==null&&typeof v==="number"&&Number.isFinite(v)?v:null;}return this.trends[id];}
   providerName(id){const a=this._hass?.states[id]?.attributes||{};return ({coingecko:"CoinGecko",twelve_data:"Twelve Data",easy_stock:"Easy Stock / Yahoo Finance",yahoo_finance:"Yahoo Direct"})[a.source]||a.source||"Unknown";}
+  sourceTimes(id,now=Date.now()){
+    const s=this._hass?.states[id],a=s?.attributes||{};
+    const valid=v=>typeof v==="string"&&v.trim()&&Number.isFinite(Date.parse(v))&&Date.parse(v)<=now?v:null;
+    const received=valid(a.received_at),observed=valid(a.observed_at),ha=valid(a.source_state_updated_at);
+    // A HA state timestamp is evidence of a source snapshot, not an exchange quote time.
+    const source=a.source==="easy_stock"||a.timestamp_kind==="ha_state_update"?ha:observed;
+    const stamp=source&&(!received||Date.parse(source)<=Date.parse(received))?source:null;
+    return {stamp,kind:a.source==="easy_stock"||a.timestamp_kind==="ha_state_update"?"Källans HA-tid":"Kurs observerad",received,entityUpdated:valid(s?.last_updated)};
+  }
+  sourceTimeTitle(id,now=Date.now()){
+    const t=this.sourceTimes(id,now);
+    return t.kind+": "+this.localTime(t.stamp)+" · Mottagen av MarketInsights: "+this.localTime(t.received)+" · MI-entitet uppdaterad: "+this.localTime(t.entityUpdated);
+  }
+  sourceTimeLabel(id,now=Date.now()){
+    const t=this.sourceTimes(id,now);
+    let time="—";
+    if(t.stamp)try{time=new Intl.DateTimeFormat("sv-SE",{timeZone:this._hass?.config?.time_zone||"Europe/Stockholm",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(Date.parse(t.stamp));}catch(e){time=this.localTime(t.stamp);}
+    return (t.kind==="Källans HA-tid"?"Källa HA":"Kurs")+": "+time;
+  }
+  sourceTimeBadge(id,now=Date.now()){
+    return '<div class="asset-source muted" title="'+MI_ESC(this.sourceTimeTitle(id,now))+'">'+MI_ESC(this.sourceTimeLabel(id,now))+'</div>';
+  }
   sourceSummary(ids){return [...new Set(ids.map(id=>this.providerName(id)+(this._hass.states[id]?.attributes?.interval_minutes!=null?" · "+this._hass.states[id].attributes.interval_minutes+" min":"")))].join(" / ");}
   fxKey(id){return this._hass?.states[id]?.attributes?.instrument_id||this.label(id).toUpperCase().replaceAll("_","/");}
   fxVisible(id){const pairs=this.config?.forex_pairs;return this.config?.forex_header!==false&&(!Array.isArray(pairs)||pairs.includes(this.label(id).toUpperCase().replaceAll("_","/")))&&this.fxPrefs[this.fxKey(id)]!==false;}
   fxBar(){
     const ids=this.entities().filter(id=>this.category(id)==="Forex"&&this.fxVisible(id));
     if(!ids.length)return "";
-    return '<div class="fxbar" aria-label="Forex">'+ids.map(id=>{const value=this.displayValue(id),raw=this.trendValue(id),t=value!==null&&Number.isFinite(raw)?Math.round(raw*100)/100:null;return '<button class="fxchip '+(this.detailOpen&&this.selected===id?"active":"")+'" data-fx-open="'+MI_ESC(id)+'" aria-expanded="'+(this.detailOpen&&this.selected===id)+'" title="'+MI_ESC(this.marketStatus(id)+" · Recorder "+this.spanLabel(this.trendSpans[id]))+'"><span>'+MI_ESC(this.label(id))+'</span><strong>'+(value===null?"—":MI_ESC(this.priceText(id,value)))+'</strong><span class="'+(t>0?"up":t<0?"down":"muted")+'">'+(t===null?"—":(t>0?"↗ +":t<0?"↘ ":"→ ")+MI_NUM(t)+" %")+'</span></button>';}).join("")+'</div>';
+    return '<div class="fxbar" aria-label="Forex">'+ids.map(id=>{const value=this.displayValue(id),raw=this.trendValue(id),t=value!==null&&Number.isFinite(raw)?Math.round(raw*100)/100:null;return '<button class="fxchip '+(this.detailOpen&&this.selected===id?"active":"")+'" data-fx-open="'+MI_ESC(id)+'" aria-expanded="'+(this.detailOpen&&this.selected===id)+'" title="'+MI_ESC(this.marketStatus(id)+" · "+this.sourceTimeTitle(id)+" · Recorder "+this.spanLabel(this.trendSpans[id]))+'"><span>'+MI_ESC(this.label(id))+'</span><strong>'+(value===null?"—":MI_ESC(this.priceText(id,value)))+'</strong><span class="'+(t>0?"up":t<0?"down":"muted")+'">'+(t===null?"—":(t>0?"↗ +":t<0?"↘ ":"→ ")+MI_NUM(t)+" %")+'</span><small class="muted fx-source">'+MI_ESC(this.sourceTimeLabel(id))+'</small></button>';}).join("")+'</div>';
   }
   openFx(id){if(!this.entities().includes(id)||this.category(id)!=="Forex")return;if(this.tab!=="Overview")this.switchTab("Overview");this.choose(id);}
   fxSettings(){const ids=this.entities().filter(id=>this.category(id)==="Forex");return ids.length?'<div class="panel"><div class="eyebrow">FOREX CHIPS · LOCAL BROWSER</div>'+ids.map(id=>'<div class="kv"><span>'+MI_ESC(this.label(id))+'</span><label><input type="checkbox" data-fx-pref="'+MI_ESC(id)+'" '+(this.fxPrefs[this.fxKey(id)]!==false?"checked":"")+'> Header</label></div>').join("")+'</div>':"";}
@@ -781,10 +803,10 @@ class MarketInsightsCard extends HTMLElement {
   globalBar(){
     const ids=this.entities().filter(id=>this.category(id)==="Indices"&&this.indexPref(id,"header"));
     if(!ids.length)return "";
-    return '<div class="globalbar" aria-label="Global Market Bar">'+ids.map(id=>{const value=this.displayValue(id),t=this.trendValue(id),v=t==null?null:Math.round(t*100)/100;return '<button class="indexchip" data-index-open="'+MI_ESC(id)+'"><span>'+MI_ESC(this.label(id))+'</span><strong>'+(value==null?"—":MI_NUM(value))+'</strong><span class="'+(v>0?"up":v<0?"down":"muted")+'">'+(v==null?"—":(v>0?"+":"")+MI_NUM(v)+" %")+'</span><small>'+MI_ESC(this.marketStatus(id))+'</small></button>';}).join("")+'</div>';
+    return '<div class="globalbar" aria-label="Global Market Bar">'+ids.map(id=>{const value=this.displayValue(id),t=this.trendValue(id),v=t==null?null:Math.round(t*100)/100;return '<button class="indexchip" data-index-open="'+MI_ESC(id)+'" title="'+MI_ESC(this.sourceTimeTitle(id))+'"><span>'+MI_ESC(this.label(id))+'</span><strong>'+(value==null?"—":MI_NUM(value))+'</strong><span class="'+(v>0?"up":v<0?"down":"muted")+'">'+(v==null?"—":(v>0?"+":"")+MI_NUM(v)+" %")+'</span><small>'+MI_ESC(this.marketStatus(id))+'</small><small>'+MI_ESC(this.sourceTimeLabel(id))+'</small></button>';}).join("")+'</div>';
   }
   providerWorkspace(){
-    const categories=["Crypto","Stocks","Forex","Indices"];
+    const categories=["Crypto","Stocks","Forex","Indices","Commodities"];
     return '<div class="panel"><div class="eyebrow">DATA PROVIDERS</div>'+categories.map(category=>{const ids=this.entities().filter(id=>this.category(id)===category);if(!ids.length)return '<div class="kv"><span>'+category+'</span><span>Not configured / no entities</span></div>';const valid=ids.filter(id=>this.number(id)!==null).length;return '<details data-section="provider-'+category+'" '+(this.open.has("provider-"+category)?"open":"")+'><summary>'+category+'<small>'+valid+'/'+ids.length+' available</small></summary><div class="details"><div class="muted">'+MI_ESC(this.sourceSummary(ids))+'</div>'+ids.map(id=>{const a=this._hass.states[id].attributes||{};return '<div class="kv"><span>'+MI_ESC(this.label(id))+'<small class="rowmeta">'+MI_ESC(a.source_entity||id)+'</small></span><span>'+MI_ESC(a.provider_status||(this.number(id)!==null?"available":"unavailable"))+'<small class="rowmeta">Received: '+MI_ESC(this.localTime(a.received_at))+'</small><small class="rowmeta">'+(a.timestamp_kind==="ha_state_update"?"HA state: "+MI_ESC(this.localTime(a.source_state_updated_at)):"Observed: "+MI_ESC(this.localTime(a.observed_at)))+'</small></span></div>';}).join("")+'</div></details>';}).join("")+'</div>';
   }
   indexSettings(){
@@ -849,6 +871,50 @@ class MarketInsightsCard extends HTMLElement {
     }catch(e){if(request===this.curveRequest&&key===this.curveIdentity())this.curveError="Committed valuation history unavailable. Refresh to retry.";}
     finally{if(request===this.curveRequest){this.curveLoading=false;if(this.tab==="Championship")this.render();}}
   }
+  championshipComparison(data){
+    // Use identical committed endpoints and identical complete 24h return pairs for all strategies.
+    const ids=data.strategy_ids,points=data.points,n=points.length,benchmark=ids.indexOf("buy_hold"),cash=ids.indexOf("cash_only");
+    const returnPct=(a,b)=>{if(a===null||b===null||!(Number(a)>0))return null;const v=100*(Number(b)/Number(a)-1);return Number.isFinite(v)?v:null;};
+    const period=ids.map((_,i)=>n>=2?returnPct(points[0].equity[i],points[n-1].equity[i]):null);
+    const diff=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)&&Number.isFinite(a-b)?a-b:null;
+    const mean=v=>v.reduce((sum,x)=>sum+x,0)/v.length;
+    const deviation=v=>{const avg=mean(v);return Math.sqrt(v.reduce((sum,x)=>sum+(x-avg)**2,0)/(v.length-1));};
+    const daily=ids.map(()=>[]);let possible=0;
+    for(let i=96;i<n;i+=96){
+      possible++;
+      const returns=ids.map((_,j)=>returnPct(points[i-96].equity[j],points[i].equity[j]));
+      if(returns.every(Number.isFinite))returns.forEach((v,j)=>daily[j].push(v));
+    }
+    const count=daily[0]?.length||0,ready=count>=14&&count/possible>=.90;
+    const risk=ids.map((_,i)=>{
+      if(!ready)return {volatility:null,sharpe:null};
+      const sd=deviation(daily[i]),annual=sd*Math.sqrt(365);
+      // Zero risk-free rate is a stated assumption, not current interest-rate data.
+      return {volatility:Number.isFinite(annual)?annual:null,sharpe:Number.isFinite(sd)&&sd>1e-12?mean(daily[i])/sd*Math.sqrt(365):null};
+    });
+    const rows=ids.map((id,i)=>{
+      let peak=null,drawdown=null,marks=0;
+      for(const row of points){
+        if(row.equity[i]===null)continue;
+        const v=Number(row.equity[i]);marks++;
+        peak=peak===null?v:Math.max(peak,v);
+        if(peak>0)drawdown=Math.max(drawdown??0,100*(1-v/peak));
+      }
+      return {id,returnPct:period[i],vsBuyHold:diff(period[i],period[benchmark]),vsCash:diff(period[i],period[cash]),
+        drawdown:marks>=2?drawdown:null,drawdownPartial:marks<n,marks,volatility:risk[i].volatility,
+        sharpe:risk[i].sharpe,vsSharpe:diff(risk[i].sharpe,risk[benchmark]?.sharpe)};
+    });
+    return {rows,possible,count,ready};
+  }
+  championshipComparisonPanel(){
+    const data=this.curveKey===this.curveIdentity()?this.curveData:null;
+    if(!data)return "";
+    const c=this.championshipComparison(data),names={combined:"Combined",rsi:"RSI",macd:"MACD",momentum:"Momentum",trend:"Trend",buy_hold:"Buy & Hold",random:"Random",cash_only:"Cash Only"};
+    const num=(v,suffix="",signed=false)=>Number.isFinite(v)?(signed&&v>0?"+":"")+MI_NUM(v)+suffix:"—";
+    const color=v=>Number.isFinite(v)?v>0?"up":v<0?"down":"muted":"muted";
+    const rows=c.rows.map(r=>'<tr><td>'+MI_ESC(names[r.id])+'</td><td class="'+color(r.returnPct)+'">'+num(r.returnPct," %",true)+'</td><td class="'+color(r.vsBuyHold)+'">'+num(r.vsBuyHold," pp",true)+'</td><td class="'+color(r.vsCash)+'">'+num(r.vsCash," pp",true)+'</td><td class="muted">'+(r.drawdownPartial&&Number.isFinite(r.drawdown)?"≥ ":"")+num(r.drawdown," %")+'</td><td>'+num(r.volatility," %")+'</td><td>'+num(r.sharpe)+'</td><td class="'+color(r.vsSharpe)+'">'+num(r.vsSharpe,"",true)+'</td><td>'+r.marks+'/'+data.point_count+'</td></tr>').join("");
+    return '<div class="panel"><div class="eyebrow">STRATEGY COMPARISON · '+MI_ESC(data.period.toUpperCase())+' · SIMULATION</div><div class="muted">Committed period through '+MI_ESC(this.localTime(data.last_committed_at))+' · no provisional mark</div><div class="champ-scroll"><table class="champ-table comparison-table"><thead><tr><th>Strategy</th><th>Return</th><th>vs Buy &amp; Hold</th><th>vs Cash</th><th>Observed DD</th><th>Daily vol.<small>annualized</small></th><th>Sharpe<small>annualized</small></th><th>Δ Sharpe<small>vs Buy &amp; Hold</small></th><th>Marks</th></tr></thead><tbody>'+rows+'</tbody></table></div><div class="muted">Common 24h endpoint returns: '+c.count+'/'+c.possible+' · '+(c.ready?"Experimental risk metrics":"Risk metrics unavailable · need ≥14 common daily returns and ≥90% coverage")+' · 365 days/year · risk-free assumption 0% · ≥ drawdown is a lower bound when marks are missing. Returns require both identical period endpoints. No forecast or change to standings.</div></div>';
+  }
   champCurve(){
     const data=this.curveKey===this.curveIdentity()?this.curveData:null;
     const names={combined:"Combined",rsi:"RSI",macd:"MACD",momentum:"Momentum",trend:"Trend",buy_hold:"Buy & Hold",random:"Random",cash_only:"Cash Only"};
@@ -885,7 +951,7 @@ class MarketInsightsCard extends HTMLElement {
   championshipWorkspace(){
     const s=this.preseason(),a=s?.attributes||{},r=a.official_readiness;
     const ready=r?'<div class="muted" style="margin-top:8px">2027 · '+MI_ESC(r.activation)+' · '+MI_ESC(r.rules_valid?"Rules verified":"Rules validation failed")+' · '+MI_ESC(r.data_ready_now?"Data ready now":"Data not ready")+'<small class="rowmeta">'+MI_ESC(this.localTime(r.start))+' · '+MI_ESC((r.blockers||[]).join(" · "))+'</small></div>':"";
-    return '<div class="panel"><div class="eyebrow">STRATEGY CHAMPIONSHIP · PRESEASON</div><div class="ranges">'+["day","week","month","season"].map(t=>'<button data-champ="'+t+'" class="'+(t===this.champPeriod?"active":"")+'">'+t.toUpperCase()+'</button>').join("")+'</div>'+this.champCatchup(s)+this.championship()+'<div class="muted" style="margin-top:12px">Virtual trading · '+MI_ESC(a.mode==="persistent_preseason"?"Persistent preseason":"Recorded replay")+' · Official season disabled'+(s?.state==="catching_up"?" · Catching up to "+MI_ESC(this.localTime(a.target_as_of)):"")+'</div>'+ready+'</div>'+this.champCurve();
+    return '<div class="panel"><div class="eyebrow">STRATEGY CHAMPIONSHIP · PRESEASON</div><div class="ranges">'+["day","week","month","season"].map(t=>'<button data-champ="'+t+'" class="'+(t===this.champPeriod?"active":"")+'">'+t.toUpperCase()+'</button>').join("")+'</div>'+this.champCatchup(s)+this.championship()+'<div class="muted" style="margin-top:12px">Virtual trading · '+MI_ESC(a.mode==="persistent_preseason"?"Persistent preseason":"Recorded replay")+' · Official season disabled'+(s?.state==="catching_up"?" · Catching up to "+MI_ESC(this.localTime(a.target_as_of)):"")+'</div>'+ready+'</div>'+this.champCurve()+this.championshipComparisonPanel();
   }
   async loadDiscovery(){
     if(this.discoveryBusy)return;
@@ -1110,6 +1176,8 @@ class MarketInsightsCard extends HTMLElement {
       .focus-assets>.asset .sparkline,.focus-assets>.asset .sparkempty{width:100%;height:34px;margin-top:auto;padding-top:3px}
       .asset-details{display:flex;justify-content:space-between;align-items:center;gap:4px 8px;flex-wrap:wrap;width:100%;line-height:1.3}
       .asset-details .trend{font-size:11px;white-space:normal}
+      .comparison-table th:first-child,.comparison-table td:first-child{text-align:left}.comparison-table th:nth-child(2),.comparison-table td:nth-child(2){text-align:right}.comparison-table th,.comparison-table td{white-space:nowrap}.fx-source{font-size:10px}
+      .asset-source{font-size:10px;line-height:1.3;width:100%;overflow-wrap:anywhere}
       .asset-extra{display:flex;align-items:center;gap:3px 6px;flex-wrap:wrap;width:100%;justify-content:space-between}
       .asset-extra .focus-score,.asset-extra .rowmeta,.asset-extra .signalbadge{margin:0}
       /* Only current combined BUY/SELL badges: never recolour price trends or unavailable signals. */
@@ -1128,7 +1196,7 @@ class MarketInsightsCard extends HTMLElement {
         .focus-market.focus-single .asset-quote{grid-column:1;grid-row:2;align-self:center}
         .focus-market.focus-single .asset-secondary{grid-column:1;grid-row:3}
         .focus-market.focus-single .sparkline,.focus-market.focus-single .sparkempty{grid-column:2;grid-row:2/span 2;align-self:center;margin:0;height:35px}
-        .focus-market.focus-single .asset-details,.focus-market.focus-single .asset-extra{grid-column:1/-1}
+        .focus-market.focus-single .asset-details,.focus-market.focus-single .asset-extra,.focus-market.focus-single .asset-source{grid-column:1/-1}
         .focus-market.focus-single .sparkempty{height:auto;line-height:1.35;white-space:normal;text-align:right}
       }
       .watch-panel{margin-top:12px;padding:14px;min-width:0}

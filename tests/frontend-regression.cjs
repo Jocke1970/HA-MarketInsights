@@ -751,3 +751,56 @@ assert.match(source,/\.focus-market\.focus-full\{grid-column:1\/-1\}/);
   a.provider_status="ok";d.signal_at=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Stockholm",year:"numeric",month:"2-digit",day:"2-digit"}).format(now);assert.match(f.signalBadge(id),/STALE/);
 }
 console.log("Swedish daily strategy regressions passed");
+
+// b28: common committed endpoints, gap-aware observed drawdown and daily risk.
+{
+  const f=new Card(),ids=["combined","rsi","macd","momentum","trend","buy_hold","random","cash_only"];
+  const start=Date.parse("2026-12-01T00:00:00Z");
+  const points=Array.from({length:15*96+1},(_,i)=>({at:new Date(start+i*900000).toISOString(),
+    equity:ids.map((_,j)=>String(j===7?10000:10000+(j+1)*i/10+((Math.floor(i/96)%2)*50)))}));
+  const data={strategy_ids:ids,points,point_count:points.length,period:"season",last_committed_at:points.at(-1).at};
+  const c=f.championshipComparison(data),row=c.rows[0],bh=c.rows[5],cash=c.rows[7];
+  assert.equal(c.count,15);assert.equal(c.possible,15);assert.equal(c.ready,true);
+  assert.ok(Math.abs(row.returnPct-(points.at(-1).equity[0]/10000-1)*100)<1e-10);
+  assert.ok(Math.abs(row.vsBuyHold-(row.returnPct-bh.returnPct))<1e-10);
+  assert.equal(row.vsCash,row.returnPct);assert.equal(cash.returnPct,0);assert.equal(cash.volatility,0);assert.equal(cash.sharpe,null);
+  assert.ok(Number.isFinite(row.sharpe));assert.ok(Number.isFinite(row.vsSharpe));
+  // Independent calculation on the actual daily pairs.
+  const ret=Array.from({length:15},(_,i)=>(Number(points[(i+1)*96].equity[0])/Number(points[i*96].equity[0])-1)*100);
+  const avg=ret.reduce((a,b)=>a+b)/ret.length,sd=Math.sqrt(ret.reduce((a,b)=>a+(b-avg)**2,0)/(ret.length-1));
+  assert.ok(Math.abs(row.sharpe-avg/sd*Math.sqrt(365))<1e-10);
+  points[96].equity[0]=null;
+  const g=f.championshipComparison(data);assert.equal(g.count,13);assert.equal(g.ready,false);
+  assert.equal(g.rows[0].drawdownPartial,true);assert.equal(g.rows[0].sharpe,null);assert.equal(g.rows[5].sharpe,null);
+  assert.equal(g.rows[0].returnPct,row.returnPct);
+  points.at(-1).equity[5]=null;
+  const b=f.championshipComparison(data);assert.equal(b.rows[0].vsBuyHold,null);assert.equal(b.rows[5].returnPct,null);
+  const short=f.championshipComparison({strategy_ids:ids,points:points.slice(0,1)});
+  assert.equal(short.rows[0].returnPct,null);assert.equal(short.rows[0].drawdown,null);
+  const dip=f.championshipComparison({strategy_ids:ids,points:[100,120,null,90,110].map(v=>({equity:ids.map(()=>v===null?null:String(v))}))});
+  assert.equal(dip.rows[0].drawdown,25);assert.equal(dip.rows[0].drawdownPartial,true);
+  assert.ok(Math.abs(dip.rows[0].returnPct-10)<1e-10);
+  const empty=f.championshipComparison({strategy_ids:ids,points:[]});assert.equal(empty.rows[0].returnPct,null);
+  f.curveIdentity=()=>"test";f.curveKey="test";f.curveData=data;
+  assert.match(f.championshipComparisonPanel(),/STRATEGY COMPARISON/);
+  assert.match(f.championshipComparisonPanel(),/Risk metrics unavailable/);
+  assert.match(f.championshipComparisonPanel(),/Buy &amp; Hold/);
+  f.curveKey="other";assert.equal(f.championshipComparisonPanel(),"");
+}
+{
+  const f=new Card(),id="sensor.source_stamp",now=Date.parse("2026-12-21T11:00:00Z");
+  const a={symbol:"TEST",source:"coingecko",observed_at:"2026-12-21T10:45:00Z",received_at:"2026-12-21T10:50:00Z"};
+  f._hass={config:{time_zone:"Europe/Stockholm"},states:{[id]:state(id,100,a)}};
+  assert.equal(f.sourceTimes(id,now).stamp,a.observed_at);
+  assert.match(f.sourceTimeLabel(id,now),/11:45/);
+  assert.match(f.sourceTimeTitle(id,now),/Mottagen av MarketInsights:.*11:50/);
+  a.source="easy_stock";a.timestamp_kind="ha_state_update";a.source_state_updated_at="2026-12-21T10:42:00Z";
+  assert.equal(f.sourceTimes(id,now).stamp,a.source_state_updated_at);
+  assert.match(f.sourceTimeBadge(id,now),/Källa HA:.*11:42/);
+  delete a.source_state_updated_at;
+  assert.equal(f.sourceTimes(id,now).stamp,null);
+  assert.equal(f.sourceTimeLabel(id,now),"Källa HA: —");
+  a.source_state_updated_at="2026-12-21T10:55:00Z";assert.equal(f.sourceTimes(id,now).stamp,null);
+  a.source_state_updated_at="2026-12-21T11:05:00Z";assert.equal(f.sourceTimes(id,now).stamp,null);
+}
+console.log("Championship comparison and source timestamp regressions passed");
