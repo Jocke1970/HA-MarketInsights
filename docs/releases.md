@@ -184,3 +184,18 @@ Back up HA and the MarketInsights data before upgrading. Full restart and browse
 - Risk and drawdown use the actual adaptive horizon; coverage is data quality,
   not forecast confidence. Historical comparison and live HA verification
   remain pending. Restart HA and hard refresh after update.
+
+## 2026.12.0b25 — Scheduled refresh grace
+
+- Fix premature adaptive monitoring signal expiry at a quarter boundary,
+  before scheduled crypto collection at quarter +5 minutes.
+- Allow only the immediately preceding verified snapshot during the first
+  seven minutes of the new quarter. Retain the 30-minute quote and
+  computation age limits, aligned cutoff validation and backend blocks.
+  Display Awaiting refresh during grace; no extra provider requests.
+- Regression tests reproduce the 12:02 scenario, age expiry, grace expiry,
+  missing backend quote and new snapshot. Existing opted-in Swedish
+  Easy Stock equity monitoring remains unchanged.
+- No changes to history, collection, analysis calculations, Championship
+  rules or official activation. HA runtime acceptance of the refresh fix
+  remains pending; restart and hard refresh after updating.

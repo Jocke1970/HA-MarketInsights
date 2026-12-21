@@ -46,7 +46,7 @@ performance comparison or live HA acceptance yet. Stable promotion remains gated
 Compact Signals cards display the adaptive period, gap count, coverage and
 experimental/strict-blocked status; strict recovery details are in Technical analysis diagnostics.
 
-## b25 candidate: scheduled refresh grace
+## b25: scheduled refresh grace
 
 b24 rejected otherwise valid monitoring snapshots immediately at each UTC
 quarter boundary, despite aligned collection running at quarter +5 minutes.
