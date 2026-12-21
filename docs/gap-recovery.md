@@ -82,3 +82,26 @@ Characterization tests exercise the gap recovery boundary and the pending
 fill ordering; they use synthetic data and do not establish impact in a
 live run. No frozen rules, signals, execution, stored history, ranking or
 official activation are changed. The adaptive monitor remains display-only.
+
+## Observed-sample comparison candidate
+
+Research-only pure function `analysis.observed_candidate.compare_candidate`
+uses the latest 96 actual completed observations within 120 buckets and
+the existing monitoring window's fresh-last and at-most-four-consecutive-gap
+guards. It computes the original nominal indicator and score formulas in
+observation order; a single gap, including one at the four-observation momentum
+reference, does not independently block any of the five candidate signals.
+No quotes or timestamps are fabricated.
+
+The meaning changes when gaps exist: four observed intervals can span more
+than 60 minutes, and EMA/RSI/MACD treat observations as equally spaced;
+volatility and maximum movement include net returns across gaps as single
+observed moves. Intrabar excursions are unknown and observed drawdown is
+a lower bound. Scores are provisional, not validated or guaranteed robust.
+
+Synthetic tests compare the candidate with the frozen strict model on one
+gap-free series, characterize a single missing bucket in the momentum
+reference, and exercise stale latest and a five-bucket consecutive gap.
+They do not measure profitability or reproduce live history. The candidate
+has no API, persistence, execution or Championship integration. Promotion
+would require separate evidence and approval of changes to the frozen rules.
