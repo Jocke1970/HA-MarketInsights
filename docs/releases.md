@@ -233,3 +233,16 @@ Back up HA and the MarketInsights data before upgrading. Full restart and browse
 - Restart HA and hard refresh. Verify Swedish cards, daily technical
   analysis, Signals and unavailable/warming-up status in HA. Live
   acceptance remains pending. See [market status](market-status.md).
+
+## 2026.12.0b28 — Championship comparison and source timestamps
+
+- Read-only comparison of committed preseason strategy valuations, including
+  returns versus Buy & Hold and Cash Only, observed drawdown and experimental
+  daily volatility and Sharpe. Risk metrics require at least 14 common 24h
+  returns and 90% coverage; risk-free rate assumed zero. Missing values are
+  not interpolated and partial drawdown is a lower bound.
+- Display source observation or Easy Stock HA-state timestamps, with receipt
+  and entity-update timestamps in tooltips. No additional provider requests.
+- Existing Championship rules, rankings and official activation are unchanged.
+  Restart HA and hard refresh; visual and live-data acceptance remains pending.
+  See [comparison details](championship-comparison.md).
