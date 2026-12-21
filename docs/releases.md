@@ -258,3 +258,16 @@ Back up HA and the MarketInsights data before upgrading. Full restart and browse
   watchlist limits, Championship rules or official activation.
 - Restart HA and hard refresh. Verify timestamp ranges, missing data and
   layout on desktop and mobile in HA; live visual acceptance remains pending.
+
+## 2026.12.0b30 — Compact status and gap research
+
+- Compact source-status dots on mobile and desktop open source and timestamp
+  details; colour indicates value availability, not guaranteed freshness.
+- Easy Stock index sensors expose last reported session and source HA update
+  time separately; stale session evidence stays unknown.
+- Add tests documenting strict Championship gap handling and an isolated
+  observed-sample research candidate. The candidate is not connected to
+  the API, simulation, live signals or Championship execution.
+- Championship rules, official activation, data sources and watchlist limits
+  remain unchanged. Restart HA and hard refresh; mobile and desktop visual
+  acceptance and live index source behaviour remain pending.
