@@ -59,3 +59,26 @@ timer updates the display without additional API calls. Explicit backend
 missing/stale/blocked status, unavailable price, older snapshot, or expired
 grace still blocks. No change to collection, monitoring calculations,
 or strict Championship eligibility.
+
+## Championship gap characterization (development)
+
+The 2027 candidate's frozen policy requires 96 contiguous completed
+15-minute buckets per crypto instrument. A single missing bucket blocks
+new signals for that instrument until 96 subsequent complete buckets are
+available (24h assuming no further gaps); existing older observations are
+preserved but do not count as contiguous. Cash-only remains HOLD; Buy & Hold
+and Random are subject to the same strict readiness gate as other strategies.
+Other instruments are assessed separately.
+
+Pending BUY/SELL intentions created before a gap are a distinct case:
+a subsequent qualifying fresh quote may fill a still-valid pending intention
+even when the strict decision on that tick is blocked. Pending expiry is
+30 minutes and matching uses actual quote timestamps. Position valuation also
+requires fresh actual marks; missing marks produce unavailable equity,
+not zero. A blocked signal does not by itself mean the entire Championship
+or existing positions are deleted.
+
+Characterization tests exercise the gap recovery boundary and the pending
+fill ordering; they use synthetic data and do not establish impact in a
+live run. No frozen rules, signals, execution, stored history, ranking or
+official activation are changed. The adaptive monitor remains display-only.
