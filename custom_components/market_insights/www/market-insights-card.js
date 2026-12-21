@@ -440,7 +440,7 @@ class MarketInsightsCard extends HTMLElement {
       const expanded=this.marketExpanded(g),locked=this.marketMode==="all"||g.pinned;
       const title='<span>'+(flags[g.key]?'<span class="focus-flag" aria-hidden="true">'+flags[g.key]+'</span> ':"")+MI_ESC(g.label)+'</span><small>'+MI_ESC(g.summary)+'</small>';
       const widthClass=!expanded?"":g.ids.length>=4?" focus-wide focus-full":g.ids.length===3?" focus-wide":g.ids.length===2?" focus-pair":" focus-single";
-      return '<div class="focus-market'+widthClass+'"><div class="focus-heading"><button class="focus-expand" data-market-toggle="'+g.key+'" data-expanded="'+expanded+'" aria-expanded="'+expanded+'" '+(locked?"disabled":"")+'>'+title+'<span aria-hidden="true">'+(expanded?"▾":"▸")+'</span></button><button class="focus-pin '+(g.pinned?"active":"")+'" data-market-pin="'+g.key+'" aria-pressed="'+g.pinned+'" title="'+(g.pinned?"Unpin":"Pin expanded")+'">'+(g.pinned?"★":"☆")+'</button></div><div class="muted focus-source">'+MI_ESC(this.sourceSummary(g.ids))+' · '+this.sourceGroupStamp(g.ids,now)+'</div>'+(expanded?'<div class="focus-body"><div class="grid focus-assets">'+this.tiles(g.ids.some(e=>this.category(e)==="Stocks")?this.stockFocusRows(g.ids,g.key,now):g.ids,id,now)+'</div></div>':"")+'</div>'+(detail&&g.ids.includes(id)?detailBlock(g.key):"");
+      return '<div class="focus-market'+widthClass+'"><div class="focus-heading"><button class="focus-expand" data-market-toggle="'+g.key+'" data-expanded="'+expanded+'" aria-expanded="'+expanded+'" '+(locked?"disabled":"")+'>'+title+'<span aria-hidden="true">'+(expanded?"▾":"▸")+'</span></button><button class="focus-pin '+(g.pinned?"active":"")+'" data-market-pin="'+g.key+'" aria-pressed="'+g.pinned+'" title="'+(g.pinned?"Unpin":"Pin expanded")+'">'+(g.pinned?"★":"☆")+'</button></div>'+(expanded?'<div class="focus-body"><div class="muted">'+MI_ESC(this.sourceSummary(g.ids))+'</div><div class="grid focus-assets">'+this.tiles(g.ids.some(e=>this.category(e)==="Stocks")?this.stockFocusRows(g.ids,g.key,now):g.ids,id,now)+'</div></div>':"")+'</div>'+(detail&&g.ids.includes(id)?detailBlock(g.key):"");
     }).join("");
     return controls+'<div class="focus-help muted" '+(infoOpen?"":"hidden")+'>Provider evidence only · no verified exchange calendar · unknown is not closed; stale source evidence is marked unknown. Stock Focus measures attention, not a trading signal. Mini-chart colour follows the visible period; prev close percentages retain their own reference.</div>'+detached+'<div class="focus-groups">'+sections+'</div>';
   }
@@ -789,6 +789,18 @@ class MarketInsightsCard extends HTMLElement {
   sourceTimeBadge(id,now=Date.now()){
     return '<div class="asset-source muted" title="'+MI_ESC(this.sourceTimeTitle(id,now))+'">'+MI_ESC(this.sourceTimeLabel(id,now))+'</div>';
   }
+  sourceChipSummary(ids,now=Date.now()){
+    const rows=ids.map(id=>({id,...this.sourceTimes(id,now)}));
+    const valid=rows.filter(r=>r.stamp).sort((a,b)=>Date.parse(a.stamp)-Date.parse(b.stamp));
+    const missing=rows.length-valid.length;
+    const fmt=row=>{try{return new Intl.DateTimeFormat("sv-SE",{timeZone:this._hass?.config?.time_zone||"Europe/Stockholm",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(Date.parse(row.stamp));}catch(e){return this.localTime(row.stamp);}};
+    const first=valid.length?fmt(valid[0]):"",last=valid.length?fmt(valid.at(-1)):"";
+    const mixed=new Set(valid.map(r=>r.kind)).size>1;
+    const kind=mixed?"Kurs / HA":valid[0]?.kind==="Källans HA-tid"?"Källa HA":"Kurs";
+    const label=valid.length?kind+" "+first+(first!==last?"–"+last:"")+(missing?" · saknas "+missing:""):"Tid saknas";
+    const detail=rows.map(r=>this.label(r.id)+": "+this.sourceTimeTitle(r.id,now)).join(" | ");
+    return {label,detail};
+  }
   sourceGroupStamp(ids,now=Date.now()){
     const groups=new Map();
     for(const id of ids){
@@ -816,7 +828,7 @@ class MarketInsightsCard extends HTMLElement {
   fxBar(){
     const ids=this.entities().filter(id=>this.category(id)==="Forex"&&this.fxVisible(id));
     if(!ids.length)return "";
-    return '<div class="fxbar" aria-label="Forex">'+ids.map(id=>{const value=this.displayValue(id),raw=this.trendValue(id),t=value!==null&&Number.isFinite(raw)?Math.round(raw*100)/100:null;return '<button class="fxchip '+(this.detailOpen&&this.selected===id?"active":"")+'" data-fx-open="'+MI_ESC(id)+'" aria-expanded="'+(this.detailOpen&&this.selected===id)+'" title="'+MI_ESC(this.marketStatus(id)+" · "+this.sourceTimeTitle(id)+" · Recorder "+this.spanLabel(this.trendSpans[id]))+'"><span>'+MI_ESC(this.label(id))+'</span><strong>'+(value===null?"—":MI_ESC(this.priceText(id,value)))+'</strong><span class="'+(t>0?"up":t<0?"down":"muted")+'">'+(t===null?"—":(t>0?"↗ +":t<0?"↘ ":"→ ")+MI_NUM(t)+" %")+'</span><small class="muted fx-source">'+MI_ESC(this.sourceTimeLabel(id))+'</small></button>';}).join("")+'</div>';
+    return '<div class="fxbar" aria-label="Forex">'+ids.map(id=>{const value=this.displayValue(id),raw=this.trendValue(id),t=value!==null&&Number.isFinite(raw)?Math.round(raw*100)/100:null;return '<button class="fxchip '+(this.detailOpen&&this.selected===id?"active":"")+'" data-fx-open="'+MI_ESC(id)+'" aria-expanded="'+(this.detailOpen&&this.selected===id)+'" title="'+MI_ESC(this.marketStatus(id)+" · "+this.sourceTimeTitle(id)+" · Recorder "+this.spanLabel(this.trendSpans[id]))+'"><span>'+MI_ESC(this.label(id))+'</span><strong>'+(value===null?"—":MI_ESC(this.priceText(id,value)))+'</strong><span class="'+(t>0?"up":t<0?"down":"muted")+'">'+(t===null?"—":(t>0?"↗ +":t<0?"↘ ":"→ ")+MI_NUM(t)+" %")+'</span></button>';}).join("")+'</div>';
   }
   openFx(id){if(!this.entities().includes(id)||this.category(id)!=="Forex")return;if(this.tab!=="Overview")this.switchTab("Overview");this.choose(id);}
   fxSettings(){const ids=this.entities().filter(id=>this.category(id)==="Forex");return ids.length?'<div class="panel"><div class="eyebrow">FOREX CHIPS · LOCAL BROWSER</div>'+ids.map(id=>'<div class="kv"><span>'+MI_ESC(this.label(id))+'</span><label><input type="checkbox" data-fx-pref="'+MI_ESC(id)+'" '+(this.fxPrefs[this.fxKey(id)]!==false?"checked":"")+'> Header</label></div>').join("")+'</div>':"";}
@@ -824,7 +836,7 @@ class MarketInsightsCard extends HTMLElement {
   globalBar(){
     const ids=this.entities().filter(id=>this.category(id)==="Indices"&&this.indexPref(id,"header"));
     if(!ids.length)return "";
-    return '<div class="globalbar" aria-label="Global Market Bar">'+ids.map(id=>{const value=this.displayValue(id),t=this.trendValue(id),v=t==null?null:Math.round(t*100)/100;return '<button class="indexchip" data-index-open="'+MI_ESC(id)+'" title="'+MI_ESC(this.sourceTimeTitle(id))+'"><span>'+MI_ESC(this.label(id))+'</span><strong>'+(value==null?"—":MI_NUM(value))+'</strong><span class="'+(v>0?"up":v<0?"down":"muted")+'">'+(v==null?"—":(v>0?"+":"")+MI_NUM(v)+" %")+'</span><small>'+MI_ESC(this.marketStatus(id))+'</small><small>'+MI_ESC(this.sourceTimeLabel(id))+'</small></button>';}).join("")+'</div>';
+    return '<div class="globalbar" aria-label="Global Market Bar">'+ids.map(id=>{const value=this.displayValue(id),t=this.trendValue(id),v=t==null?null:Math.round(t*100)/100;return '<button class="indexchip" data-index-open="'+MI_ESC(id)+'" title="'+MI_ESC(this.sourceTimeTitle(id))+'"><span>'+MI_ESC(this.label(id))+'</span><strong>'+(value==null?"—":MI_NUM(value))+'</strong><span class="'+(v>0?"up":v<0?"down":"muted")+'">'+(v==null?"—":(v>0?"+":"")+MI_NUM(v)+" %")+'</span><small>'+MI_ESC(this.marketStatus(id))+'</small></button>';}).join("")+'</div>';
   }
   providerWorkspace(){
     const categories=["Crypto","Stocks","Forex","Indices","Commodities"];
@@ -838,10 +850,11 @@ class MarketInsightsCard extends HTMLElement {
     return '<nav class="tabs" aria-label="MarketInsights workspace">'+["Overview","Crypto","Stocks","Indices","Commodities","Watchlist","Discovery","Signals","Championship","Backtesting","System"].map(t=>'<button data-tab="'+t+'" aria-pressed="'+(t===this.tab)+'" class="'+(t===this.tab?"active":"")+'">'+t+'</button>').join("")+'</nav>';
   }
   overview(){
-    return '<div class="statuschips">'+["Crypto","Stocks","Indices","Commodities"].map(t=>{
+    return '<div class="statuschips">'+["Crypto","Stocks","Forex","Indices","Commodities"].map(t=>{
       const ids=this.entities().filter(id=>this.category(id)===t),valid=ids.filter(id=>this.number(id)!==null).length;
       const color=ids.length&&valid===ids.length?"#48dcb6":ids.length?"#eab86a":"#91a5bd";
-      return '<button class="statuschip" data-tab="'+t+'" title="Available / configured sensors: '+t+'"><i class="dot" style="background:'+color+'"></i>'+t+' '+valid+'/'+ids.length+'</button>';
+      const times=this.sourceChipSummary(ids);
+      return '<button class="statuschip" data-tab="'+(t==="Forex"?"Overview":t)+'" title="'+MI_ESC(times.detail)+'"><i class="dot" style="background:'+color+'"></i>'+t+' '+valid+'/'+ids.length+(ids.length?' · '+MI_ESC(times.label):"")+'</button>';
     }).join("")+'</div>';
   }
   compactSignalCard(id,d){

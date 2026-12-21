@@ -818,3 +818,17 @@ console.log("Championship comparison and source timestamp regressions passed");
  assert.doesNotMatch(f.tiles([a],null,now),/asset-source/);
 }
 console.log("Group source timestamp regressions passed");
+{
+ const f=new Card(),now=Date.parse("2026-12-21T11:00:00Z");
+ const a="sensor.group_a",b="sensor.group_b";
+ f.config={entities:[a,b]};
+ f._hass={config:{time_zone:"Europe/Stockholm"},states:{
+ [a]:state(a,100,{symbol:"AAA",source:"coingecko",observed_at:"2026-12-21T10:00:00Z",received_at:"2026-12-21T10:02:00Z",unit_of_measurement:"SEK"}),
+ [b]:state(b,100,{symbol:"BBB",source:"coingecko",observed_at:"2026-12-21T10:30:00Z",received_at:"2026-12-21T10:32:00Z",unit_of_measurement:"SEK"})}};
+ const summary=f.sourceChipSummary([a,b],now);
+ assert.match(summary.label,/11:00.*11:30/);assert.match(summary.detail,/Mottagen av MarketInsights/);
+ delete f._hass.states[b].attributes.observed_at;
+ assert.match(f.sourceChipSummary([a,b],now).label,/saknas 1/);
+ assert.doesNotMatch(f.tiles([a],null,now),/asset-source/);
+}
+console.log("Top status chip timestamps passed");
