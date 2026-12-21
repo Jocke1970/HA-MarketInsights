@@ -246,3 +246,15 @@ Back up HA and the MarketInsights data before upgrading. Full restart and browse
 - Existing Championship rules, rankings and official activation are unchanged.
   Restart HA and hard refresh; visual and live-data acceptance remains pending.
   See [comparison details](championship-comparison.md).
+
+## 2026.12.0b29 — Source timestamp summaries
+
+- Source timestamps move from individual market cards and instrument chips
+  to the top category status chips, including a new Forex chip. The category
+  shows the observed time or range and missing count; the tooltip retains
+  per-instrument source, receipt, and MarketInsights entity-update timestamps.
+- Easy Stock HA-state update times are not exchange observation timestamps;
+  mixed timestamp types are labelled. No changes to data sources, polling,
+  watchlist limits, Championship rules or official activation.
+- Restart HA and hard refresh. Verify timestamp ranges, missing data and
+  layout on desktop and mobile in HA; live visual acceptance remains pending.
