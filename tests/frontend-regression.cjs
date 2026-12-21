@@ -726,3 +726,28 @@ assert.match(source,/\.focus-market\.focus-full\{grid-column:1\/-1\}/);
   assert.match(f.watchWorkspace(),/Aktivera international equities/);
   console.log("Swedish local Watchlist regressions passed");
 })().catch(err=>{console.error(err);process.exitCode=1;});
+
+// Swedish 1D strategy signal is distinct from US intraday and crypto.
+{
+  const f=new Card(),id="sensor.swed_daily";
+  const now=Date.now(),format=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Stockholm",year:"numeric",month:"2-digit",day:"2-digit"});
+  let localClose=format.format(now-86400000);for(let i=2;[0,6].includes(new Date(localClose).getUTCDay());i++)localClose=format.format(now-i*86400000);
+  const d={model_version:"swedish-daily-1.0.0",instrument_id:"equity:XSTO:SWED-A",source:"easy_stock",currency:"SEK",timeframe:"1D close",watch_only:true,simulation_only:true,championship_eligible:false,status:"ready",observations:60,required_observations:50,sample_coverage:1,unobserved_weekdays:0,max_consecutive_unobserved_weekdays:0,signal_at:localClose,computed_at:new Date(now-1000).toISOString(),signals:["combined","rsi","macd","momentum","trend"].map(strategy=>({strategy,action:"buy",reason:"test"}))};
+  f.config={entities:[id]};
+  const a={instrument_id:d.instrument_id,market_id:"SE",source:"easy_stock",international_equity:true,equity_mode:"international_daily",symbol:"SWED-A",unit_of_measurement:"SEK",provider_status:"ok",daily_signal_analysis:d,daily_analysis:{status:"ready",currency:"SEK",observations:60,required_observations:50,indicators:{rsi14:55,return_5_sessions_pct:3}}};
+  f._hass={states:{[id]:state(id,120,a)}};
+  assert.match(f.signalBadge(id),/BUY · 1D/);
+  assert.match(f.signalCenter(),/Stocks · Sweden · 1D/);
+  assert.match(f.signalCenter(),/outside Championship/);
+  assert.match(f.technical(id),/Simulated daily signals/);
+  assert.match(f.technical(id),/Momentum \(5 observed sessions\)/);
+  assert.equal(f.displayAnalysisFor(id,now+46*60000).status,"stale");
+  d.signals[0].action="sell";
+  assert.match(f.signalBadge(id),/SELL · 1D/);
+  d.status="warming_up";assert.match(f.signalBadge(id),/WARMING UP/);assert.doesNotMatch(f.technical(id),/>SELL</);
+  d.status="ready";d.sample_coverage=.5;assert.match(f.signalBadge(id),/DATA GAPS/);
+  d.sample_coverage=1;d.championship_eligible=true;assert.doesNotMatch(f.signalBadge(id),/SELL/);
+  d.championship_eligible=false;a.provider_status="invalid_source";assert.doesNotMatch(f.signalBadge(id),/SELL/);
+  a.provider_status="ok";d.signal_at=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Stockholm",year:"numeric",month:"2-digit",day:"2-digit"}).format(now);assert.match(f.signalBadge(id),/STALE/);
+}
+console.log("Swedish daily strategy regressions passed");

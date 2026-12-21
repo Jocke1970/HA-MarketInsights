@@ -306,6 +306,8 @@ class InternationalEquitySensor(CoordinatorEntity,SensorEntity):
                "provider_status":self.record.get("status","waiting"),
                "daily_analysis":self.record.get("daily_analysis"),"watch_only":False,
                "stock_attention":(self.record.get("daily_analysis") or {}).get("attention")}
+        if l.market_id=="SE":
+            attrs["daily_signal_analysis"]=self.record.get("daily_signal_analysis")
         attrs.update({k:v for k,v in q.items() if k not in ("price","symbol")})
         attrs.update(metadata(l,provider_state=q.get("market_state"),source_ok=self.available and q.get("session_fresh",False)))
         return attrs

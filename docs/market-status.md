@@ -28,3 +28,30 @@ is unchanged.
 With international equities enabled in the integration options, Watchlist → Sverige / Stockholm searches enabled Easy Stock sensor entities already configured in Home Assistant. Add the desired symbol to Easy Stock first; MarketInsights neither searches the entire Stockholm exchange nor creates new Easy Stock entities. Search requires an unambiguous exact Yahoo-style `.ST` symbol and SEK currency; explicitly incompatible security types are rejected, but missing type metadata is not proof of equity identity. Stockholm MIC is expected, not independently verified.
 
 Up to 20 Swedish listings (including the original five) can be selected. Existing SE/DE/JP selections are preserved; the US Twelve Data credit budget is unchanged. Add/remove persists the selection in the integration options; removal does not delete the underlying Easy Stock entity or its existing history. New listings use a stable expected `equity:XSTO:<ticker>` identity, native SEK and the existing international collector and daily-history path. Discovery names are local metadata; saved dynamic listings may display their ticker in place of a company name. No new intraday strategy, FX conversion, or Championship participation is introduced.
+
+### Swedish 1D strategy monitoring (b27 development)
+
+Swedish Easy Stock equities have a separate `daily_signal_analysis` payload
+and a Sweden group in Signals. It is an experimental, simulation-only
+daily-close model, independent of the original crypto/US models and
+Championship. No orders, new provider requests, or artificial prices.
+Only completed dates strictly before the current Stockholm date enter
+the cache (including after today's close); today's close may appear on
+the following calendar day if Easy Stock supplies it.
+
+At least 50 real daily closes are required. The last close must be at
+most four calendar days old. Within the latest 50 closes, observed
+weekday coverage must be at least 90%, with no run exceeding four
+unobserved weekdays; holidays are not independently verified. An
+unavailable quote or invalid/ambiguous source blocks the signals.
+UI also blocks an expired analysis snapshot (45 minutes).
+Expected identity and price adjustment remain unverified.
+
+Five strategy signals: RSI14 <=30 / >=70; MACD histogram positive /
+negative; five-observed-session return >=2% / <=-2%; EMA20 above /
+below EMA50; Combined uses aligned EMA, MACD and momentum direction
+with 30<RSI<70 for BUY. Otherwise HOLD; blocked inputs never become
+actionable. EMA200 is shown only when 200 closes exist. A signal marked
+1D describes the latest completed daily observation, not the live price.
+This development does not enable an intraday Swedish model: HA state
+update timestamps are not verified exchange observation timestamps.

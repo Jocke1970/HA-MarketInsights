@@ -51,7 +51,7 @@ def daily_history(listing,symbol,currency,rows,now):
             "points":[{"date":d.isoformat(),"close":result[d]} for d in sorted(result)[-365:]],
             "current_exchange_date_excluded":today.isoformat()}
 
-def build_record(listing,states,caches,now):
+def _build_record(listing,states,caches,now):
     """Quote and daily history have independent availability and validation."""
     from ..analysis.daily_equity import assess_daily
     result={"status":"missing_source","quote":None,"history":None,
@@ -77,4 +77,13 @@ def build_record(listing,states,caches,now):
             result["history"]=history
         except (ValueError,TypeError,ArithmeticError):
             result["daily_analysis"]["status"]="invalid_source"
+    return result
+
+
+def build_record(listing,states,caches,now):
+    result=_build_record(listing,states,caches,now)
+    if listing.market_id=="SE":
+        from ..analysis.swedish_daily import assess_swedish_daily
+        result["daily_signal_analysis"]=assess_swedish_daily(
+            listing,result["daily_analysis"],result["history"],result["quote"],now)
     return result
