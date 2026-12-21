@@ -216,3 +216,20 @@ Back up HA and the MarketInsights data before upgrading. Full restart and browse
 - Restart HA and hard refresh after updating. Verify existing Swedish
   stocks, local search/add/remove, Overview selection and daily charts on
   HA; live runtime acceptance is pending. See [market status](market-status.md).
+
+## 2026.12.0b27 — Swedish daily-close strategy monitoring
+
+- Separate Swedish 1D strategy analysis using existing Easy Stock completed
+  daily closes, with Combined, RSI, MACD, Momentum and EMA Trend signals.
+  Show filled BUY/SELL and neutral HOLD badges marked 1D and a dedicated
+  Sweden signals group. No intraday signal or orders.
+- Require 50 real observations, recent weekday coverage >=90%, at most
+  four consecutive absent weekdays, a close at most four calendar days
+  old and a valid quote source. Block stale, missing and invalid inputs;
+  UI expires cached snapshots after 45 minutes. Calendar, listing identity
+  and corporate-action adjustments are not independently verified.
+- No added provider requests, synthetic quotes, changes to US or crypto
+  strategies, Championship rules or official activation.
+- Restart HA and hard refresh. Verify Swedish cards, daily technical
+  analysis, Signals and unavailable/warming-up status in HA. Live
+  acceptance remains pending. See [market status](market-status.md).
