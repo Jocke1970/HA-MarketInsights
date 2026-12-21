@@ -850,12 +850,17 @@ class MarketInsightsCard extends HTMLElement {
     return '<nav class="tabs" aria-label="MarketInsights workspace">'+["Overview","Crypto","Stocks","Indices","Commodities","Watchlist","Discovery","Signals","Championship","Backtesting","System"].map(t=>'<button data-tab="'+t+'" aria-pressed="'+(t===this.tab)+'" class="'+(t===this.tab?"active":"")+'">'+t+'</button>').join("")+'</nav>';
   }
   overview(){
-    return '<div class="statuschips">'+["Crypto","Stocks","Forex","Indices","Commodities"].map(t=>{
+    const categories=["Crypto","Stocks","Forex","Indices","Commodities"],selected=this.statusDetail;
+    const chips=categories.map(t=>{
       const ids=this.entities().filter(id=>this.category(id)===t),valid=ids.filter(id=>this.number(id)!==null).length;
       const color=ids.length&&valid===ids.length?"#48dcb6":ids.length?"#eab86a":"#91a5bd";
-      const times=this.sourceChipSummary(ids);
-      return '<button class="statuschip" data-tab="'+(t==="Forex"?"Overview":t)+'" title="'+MI_ESC(times.detail)+'"><i class="dot" style="background:'+color+'"></i>'+t+' '+valid+'/'+ids.length+(ids.length?' · '+MI_ESC(times.label):"")+'</button>';
-    }).join("")+'</div>';
+      const status=!ids.length?"inte konfigurerad":valid===ids.length?"alla värden tillgängliga":"värden saknas";
+      return '<button class="statusdot" data-status-detail="'+t+'" aria-expanded="'+(selected===t)+'" aria-label="'+MI_ESC(t+' · '+status+' · '+valid+'/'+ids.length)+'"><i class="dot" style="background:'+color+'" aria-hidden="true"></i>'+t+'</button>';
+    }).join("");
+    if(!categories.includes(selected))return '<div class="statuschips">'+chips+'</div>';
+    const ids=this.entities().filter(id=>this.category(id)===selected),valid=ids.filter(id=>this.number(id)!==null).length,times=this.sourceChipSummary(ids);
+    const rows=ids.map(id=>'<div class="status-detail-row"><strong>'+MI_ESC(this.label(id))+'</strong><span>'+MI_ESC(this.sourceTimeTitle(id))+'</span></div>').join("");
+    return '<div class="statuschips">'+chips+'</div><div class="status-details" role="region" aria-label="'+MI_ESC(selected+' datastatus')+'"><div class="line"><strong>'+MI_ESC(selected)+' · '+valid+'/'+ids.length+'</strong><button data-status-close aria-label="Stäng datastatus">×</button></div><div class="muted">'+MI_ESC(times.label)+'</div><div class="muted">Tillgängliga värden kan vara gamla. Kontrollera tiderna nedan.</div>'+rows+(selected!=="Forex"?'<button data-status-navigate="'+selected+'">Visa '+selected+'</button>':"")+'</div>';
   }
   compactSignalCard(id,d){
     const signals=Array.isArray(d.signals)?d.signals:[],available=this.number(id)!==null;
@@ -1269,6 +1274,7 @@ class MarketInsightsCard extends HTMLElement {
       .watch-message{padding:8px 10px;margin:6px 0 10px;border:1px solid #304358;border-radius:8px;font-size:12px;overflow-wrap:anywhere}
       .watch-error{color:#fba9b5;border-color:#74404b}.watch-success{color:#48dcb6;border-color:#31695f}
       @container(max-width:400px){.watch-actions{flex-direction:column;align-items:flex-end}.watch-section{padding:8px}.watch-panel{padding:10px}.watch-row{gap:5px}.focus-heading{padding:7px}.watch-panel .watch-type{padding:8px}.watch-type strong{font-size:12px}}
+ .statusdot{display:inline-flex;align-items:center;gap:5px;border:0;background:transparent;color:inherit;font:inherit;font-size:11px;padding:6px;cursor:pointer}.statusdot:focus-visible,.status-details button:focus-visible{outline:2px solid #48dcb6;outline-offset:2px}.statusdot[aria-expanded=true]{text-decoration:underline}.status-details{flex-basis:100%;max-width:680px;background:#152536;border:1px solid #304358;border-radius:8px;padding:10px;font-size:12px}.status-details button{font:inherit;color:inherit;background:#172536;border:1px solid #304358;border-radius:6px;padding:5px;cursor:pointer}.status-detail-row{display:flex;flex-wrap:wrap;gap:4px 10px;padding:5px 0;border-bottom:1px solid #304358;overflow-wrap:anywhere}.status-detail-row span{color:#91a5bd}
 </style><ha-card>
       <div class="head"><div><div class="brand"><img class="brandmark" src="/market_insights/brand.png" alt="MI">MARKET<span class="accent">INSIGHTS</span></div><div class="eyebrow">Market intelligence · Simulation only</div></div><div class="headerstatus">${this.currencyButtons()}${this.overview()}<div class="status"><i class="dot ${online?"live":""}"></i>${online?"DATA ONLINE":"NO DATA"}</div></div></div>
       ${this.fxBar()}
@@ -1323,6 +1329,9 @@ class MarketInsightsCard extends HTMLElement {
     this.shadowRoot.querySelectorAll("[data-fx-open]").forEach(b=>b.onclick=()=>this.openFx(b.dataset.fxOpen));
     this.shadowRoot.querySelectorAll("[data-fx-pref]").forEach(b=>b.onchange=()=>this.changeFxPref(b.dataset.fxPref,b.checked));
     this.shadowRoot.querySelectorAll("[data-index-open]").forEach(b=>b.onclick=()=>{const id=b.dataset.indexOpen;this.switchTab("Indices");this.choose(id);});
+    this.shadowRoot.querySelectorAll("[data-status-detail]").forEach(b=>b.onclick=()=>{this.statusDetail=this.statusDetail===b.dataset.statusDetail?null:b.dataset.statusDetail;this.render();});
+    const statusClose=this.shadowRoot.querySelector("[data-status-close]");if(statusClose)statusClose.onclick=()=>{this.statusDetail=null;this.render();};
+    this.shadowRoot.querySelectorAll("[data-status-navigate]").forEach(b=>b.onclick=()=>{this.statusDetail=null;this.switchTab(b.dataset.statusNavigate);});
     this.shadowRoot.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>this.switchTab(b.dataset.tab));
     this.shadowRoot.querySelectorAll("[data-champ-strategy]").forEach(b=>b.onclick=()=>{const id=b.dataset.champStrategy;this.champStrategy=this.champStrategy===id?null:id;this.render();});
     this.shadowRoot.querySelectorAll("[data-champ]").forEach(b=>b.onclick=()=>{this.champPeriod=b.dataset.champ;this.loadChampCurve();this.render();});

@@ -832,3 +832,17 @@ console.log("Group source timestamp regressions passed");
  assert.doesNotMatch(f.tiles([a],null,now),/asset-source/);
 }
 console.log("Top status chip timestamps passed");
+{
+ const f=new Card(),id="sensor.status_test";
+ f.config={entities:[id]};
+ f._hass={states:{[id]:state(id,100,{coin_id:"bitcoin",symbol:"BTC",source:"coingecko",observed_at:"2026-12-21T10:00:00Z",received_at:"2026-12-21T10:01:00Z",unit_of_measurement:"SEK"})}};
+ f.preseason=()=>null;
+ assert.match(f.overview(),/data-status-detail="Crypto"/);
+ assert.doesNotMatch(f.overview(),/data-status-detail="Crypto"[^>]*data-tab/);
+ f.statusDetail="Crypto";
+ assert.match(f.overview(),/aria-expanded="true"/);
+ assert.match(f.overview(),/Mottagen av MarketInsights/);
+ assert.match(f.overview(),/data-status-close/);
+ assert.match(f.overview(),/data-status-navigate="Crypto"/);
+}
+console.log("Accessible compact source status regressions passed");
