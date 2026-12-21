@@ -857,3 +857,14 @@ console.log("Top status chip timestamps passed");
  assert.match(f.overview(),/data-status-navigate="Crypto"/);
 }
 console.log("Accessible compact source status regressions passed");
+{
+ const f=new Card();
+ f.config={entities:[]};f._hass={states:{}};
+ f.preseason=()=>null;f.statusDetail="Crypto";
+ assert.match(f.overview(),/status-details/);
+ assert.match(f.overview(),/data-status-close/);
+ const source=fs.readFileSync("custom_components/market_insights/www/market-insights-card.js","utf8");
+ assert.match(source,/\.status-details\{position:absolute;z-index:20;top:calc\(100% \+ 6px\)/);
+ assert.match(source,/max-height:min\(65vh,480px\);overflow-y:auto/);
+}
+console.log("Compact status overlay regression passed");
