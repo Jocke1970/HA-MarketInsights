@@ -240,6 +240,12 @@ class ExternalIndexSensor(IndexSensor):
                "provider_status":self.coordinator.diagnostics.get(self.symbol,"waiting")}
         if self.record:
             attrs.update({k:v for k,v in self.record.items() if k!="price"})
+            # Evidence is the source HA state's update time, not the current
+            # collector receipt or an independently verified exchange time.
+            if self.record.get("market_state") in ("REGULAR","CLOSED","PRE","POST"):
+                attrs["market_last_reported_state"]=self.record["market_state"]
+                attrs["market_last_reported_source_at"]=self.record.get("source_state_updated_at")
+                attrs["market_last_reported_time_kind"]="ha_state_update"
         attrs.update(metadata(index_listing(self.symbol),provider_state=attrs.get("market_state"),
                               source_ok=self.available and attrs["provider_status"]=="ok"))
         return attrs

@@ -318,20 +318,26 @@ class MarketInsightsCard extends HTMLElement {
       else if(a.source==="yahoo_finance"&&["closed_weekend","outside_reported_session"].includes(a.session_status))reported="outside";
     }
     const labels={open:"OPEN (provider)",closed:"CLOSED (provider)",pre_market:"PRE-MARKET (provider)",post_market:"POST-MARKET (provider)",outside:"OUTSIDE (reported session)"};
-    const last=reported?labels[reported]:null;
+    const savedState=a.market_last_reported_state;
+    const saved=a.source==="easy_stock"&&a.market_last_reported_time_kind==="ha_state_update"?({REGULAR:"open",CLOSED:"closed",PRE:"pre_market",POST:"post_market"})[savedState]:null;
+    const sourceAt=saved?a.market_last_reported_source_at:a.source_state_updated_at;
+    const sourceMs=Date.parse(sourceAt||"");
+    const safeLast=Number.isFinite(sourceMs)&&sourceMs<=now;
+    const last=reported?labels[reported]:saved&&safeLast?labels[saved]:null;
+    const lastAt=last&&safeLast?sourceAt:null;
     const minutes=Number(a.interval_minutes),ttl=(Number.isFinite(minutes)&&minutes>0?Math.max(45,minutes*2):45)*60000;
     const goodStamp=value=>{const t=Date.parse(value||"");return Number.isFinite(t)&&t<=now&&now-t<=ttl;};
     if(a.provider_status&&a.provider_status!=="ok")return unknown("Datakällans status: "+a.provider_status,last);
-    if(!goodStamp(a.received_at))return unknown("Mottagningstid saknas eller är för gammal",last,true);
-    if(a.source==="easy_stock"&&!goodStamp(a.source_state_updated_at))return unknown("Källans HA-tid saknas eller är för gammal",last,true);
-    if(!reported)return unknown("Ingen bekräftad handelsstatus");
+    if(!goodStamp(a.received_at))return {...unknown("Mottagningstid saknas eller är för gammal",last,true),lastAt};
+    if(a.source==="easy_stock"&&!goodStamp(a.source_state_updated_at))return {...unknown("Källans HA-tid saknas eller är för gammal",last,true),lastAt};
+    if(!reported)return {...unknown("Ingen bekräftad handelsstatus",last),lastAt};
     return {state:reported,label:labels[reported],reason:"Rapporterad handelsstatus; ingen verifierad börskalender"};
   }
   focusEvidence(id,now=Date.now()){return this.sessionInfo(id,now).state;}
   sessionBadge(id,now=Date.now()){
     const info=this.sessionInfo(id,now);
     const kind=info.state==="open"?"open":["pre_market","post_market"].includes(info.state)?"extended":["closed","outside"].includes(info.state)?"closed":"unknown";
-    const hint=info.reason+(info.last?" · Senast rapporterat: "+info.last:"");
+    const hint=info.reason+(info.last?" · Senast rapporterat: "+info.last:"")+(info.lastAt?" · Källans HA-tid: "+this.localTime(info.lastAt):"");
     return '<small class="session-pill session-'+kind+'" title="'+MI_ESC(hint)+'"><span class="session-dot" aria-hidden="true"></span>'+MI_ESC(info.label)+(info.stale?' · stale':"")+(info.stale&&info.last?' · last '+MI_ESC(info.last.split(" (")[0]):"")+'</small>';
   }
   marketGroups(ids,now=Date.now()){
@@ -446,7 +452,7 @@ class MarketInsightsCard extends HTMLElement {
   }
   marketStatus(id,now=Date.now()){
     const info=this.sessionInfo(id,now);
-    return info.label+(info.stale?" · stale":"");
+    return info.label+(info.stale?" · stale":"")+(info.stale&&info.last?" · last "+info.last.split(" (")[0]:"");
   }
   sparkline(id){
     const p=this.sparkPoints[id]||[];
@@ -836,7 +842,7 @@ class MarketInsightsCard extends HTMLElement {
   globalBar(){
     const ids=this.entities().filter(id=>this.category(id)==="Indices"&&this.indexPref(id,"header"));
     if(!ids.length)return "";
-    return '<div class="globalbar" aria-label="Global Market Bar">'+ids.map(id=>{const value=this.displayValue(id),t=this.trendValue(id),v=t==null?null:Math.round(t*100)/100;return '<button class="indexchip" data-index-open="'+MI_ESC(id)+'" title="'+MI_ESC(this.sourceTimeTitle(id))+'"><span>'+MI_ESC(this.label(id))+'</span><strong>'+(value==null?"—":MI_NUM(value))+'</strong><span class="'+(v>0?"up":v<0?"down":"muted")+'">'+(v==null?"—":(v>0?"+":"")+MI_NUM(v)+" %")+'</span><small>'+MI_ESC(this.marketStatus(id))+'</small></button>';}).join("")+'</div>';
+    return '<div class="globalbar" aria-label="Global Market Bar">'+ids.map(id=>{const value=this.displayValue(id),t=this.trendValue(id),v=t==null?null:Math.round(t*100)/100;return '<button class="indexchip" data-index-open="'+MI_ESC(id)+'" title="'+MI_ESC(this.marketStatus(id)+" · "+this.sessionInfo(id).reason+" · "+this.sourceTimeTitle(id))+'"><span>'+MI_ESC(this.label(id))+'</span><strong>'+(value==null?"—":MI_NUM(value))+'</strong><span class="'+(v>0?"up":v<0?"down":"muted")+'">'+(v==null?"—":(v>0?"+":"")+MI_NUM(v)+" %")+'</span><small>'+MI_ESC(this.marketStatus(id))+'</small></button>';}).join("")+'</div>';
   }
   providerWorkspace(){
     const categories=["Crypto","Stocks","Forex","Indices","Commodities"];

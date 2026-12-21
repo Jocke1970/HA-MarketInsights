@@ -68,3 +68,12 @@ future or inconsistent source timestamps are not substituted by the
 dashboard render time. Closed markets can show old price observations.
 No additional provider calls are made. System provider diagnostics include
 commodities.
+
+### Last reported index status
+
+For Easy Stock index snapshots, MarketInsights exposes the source's last
+reported state and source HA state-update time separately from the fresh
+session assessment. The timestamp is not an exchange quote time. If stale,
+the UI keeps the session unknown and may show the last reported state and
+its source time as historical context. It does not infer a current market
+session, reset the source timestamp on a read, or alter Auto Market Focus.
