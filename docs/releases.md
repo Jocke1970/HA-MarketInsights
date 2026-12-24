@@ -298,3 +298,14 @@ Back up HA and the MarketInsights data before upgrading. Full restart and browse
   Restart HA and hard refresh. Test actual preseason trades and mobile layout
   in HA; UI runtime and visual acceptance remain pending.
   See [transaction history](championship-transactions.md).
+
+## 2026.12.0b33 — Planned market hours
+
+- Show planned regular equity sessions and a countdown in market headers for
+  Sweden, USA, Germany, UK, Japan and Hong Kong. Exchange breaks and scheduled
+  short sessions are included; times use the Home Assistant timezone.
+- Keep provider-reported instrument status separate. Calendar data is a finite
+  2026–2027 snapshot and cannot account for emergency closures or later changes;
+  outside its coverage the UI does not guess. US means NYSE, not VIX.
+- See [exchange schedule](exchange-schedule.md). Verify real Home Assistant
+  display on mobile and desktop before beta promotion.
