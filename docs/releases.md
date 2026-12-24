@@ -309,3 +309,8 @@ Back up HA and the MarketInsights data before upgrading. Full restart and browse
   outside its coverage the UI does not guess. US means NYSE, not VIX.
 - See [exchange schedule](exchange-schedule.md). Verify real Home Assistant
   display on mobile and desktop before beta promotion.
+
+## 2026.12.0b34 — Readability
+
+- Increase small text across the dashboard, including market headers, status,
+  chart labels and supporting information. Verify layouts on mobile and desktop.
