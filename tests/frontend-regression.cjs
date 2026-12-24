@@ -882,3 +882,16 @@ console.log("Compact status overlay regression passed");
  f._hass.callApi=async()=>({schema:1,source:"committed_simulated_fills",simulation_only:true,official:false,strategy:"buy_hold",period:"season",run_id:"run",report_as_of:asOf,trades:[],next_before:null});await f.loadChampTrades();assert.match(f.champTrades(),/Inga genomförda transaktioner/);
  console.log("Championship transaction UI regressions passed");
 })().catch(err=>{console.error(err);process.exitCode=1;});
+
+// Planned schedule is independent of quote/provider status, handles holidays,
+// DST, shortened days, lunch breaks and its finite coverage.
+{
+ const t=new Card();t._hass={config:{time_zone:'Europe/Stockholm'},states:{}};
+ const at=s=>Date.parse(s);
+ assert.match(t.calendarLabel('SE',at('2026-12-24T08:00:00Z')),/öppnar mån 28 dec\./);
+ assert.match(t.calendarLabel('SE',at('2027-04-30T09:00:00Z')),/stänger fre 30 apr\. 13:00/);
+ assert.match(t.calendarLabel('US',at('2027-03-15T13:00:00Z')),/öppnar mån 15 mars 14:30/);
+ assert.match(t.calendarLabel('JP',at('2026-12-24T02:45:00Z')),/paus · öppnar tors 24 dec\. 04:30/);
+ assert.equal(t.calendarLabel('SE',at('2028-01-02T00:00:00Z')),'Kalender saknas');
+ assert.equal(t.calendarLabel('CRYPTO',at('2026-12-24T08:00:00Z')),'');
+}
