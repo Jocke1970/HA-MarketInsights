@@ -12,7 +12,8 @@ class FakeResponse:
 def json_response(data,status=200,headers=None):return FakeResponse(data,status,headers or {})
 web.json_response=json_response;aiohttp.web=web
 ha=ModuleType('homeassistant');components=ModuleType('homeassistant.components');http=ModuleType('homeassistant.components.http');http.HomeAssistantView=type('HomeAssistantView',(),{})
-helpers=ModuleType('homeassistant.helpers');storage=ModuleType('homeassistant.helpers.storage')
+helpers=ModuleType('homeassistant.helpers');storage=ModuleType('homeassistant.helpers.storage');registry=ModuleType('homeassistant.helpers.entity_registry')
+helpers.entity_registry=registry
 class FakeStore:
     db={}
     def __init__(self,hass,version,key):self.key=key
@@ -20,8 +21,9 @@ class FakeStore:
     async def async_save(self,value):self.db[self.key]=value
 storage.Store=FakeStore
 const=ModuleType('custom_components.market_insights.const');const.DOMAIN='market_insights'
-with patch.dict(sys.modules,{'aiohttp':aiohttp,'aiohttp.web':web,'homeassistant':ha,'homeassistant.components':components,'homeassistant.components.http':http,'homeassistant.helpers':helpers,'homeassistant.helpers.storage':storage,'custom_components.market_insights.const':const}):
+with patch.dict(sys.modules,{'aiohttp':aiohttp,'aiohttp.web':web,'homeassistant':ha,'homeassistant.components':components,'homeassistant.components.http':http,'homeassistant.helpers':helpers,'homeassistant.helpers.storage':storage,'homeassistant.helpers.entity_registry':registry,'custom_components.market_insights.const':const}):
     api=importlib.import_module('custom_components.market_insights.myportfolio_registry_api')
+    candidate_api=importlib.import_module('custom_components.market_insights.myportfolio_candidates_api')
 
 class Request(dict):
     content_type='application/json';content_length=100
@@ -55,3 +57,21 @@ class ApiTest(unittest.IsolatedAsyncioTestCase):
         response=await self.view.post(Request(self.hass,body={}))
         self.assertEqual(response.status,503)
         self.assertEqual(FakeStore.db['market_insights.myportfolio_registry'],{'schema':9})
+
+    async def test_candidates_admin_only_no_mutation_and_enabled_easy_stock_only(self):
+        from datetime import datetime, timezone
+        rows=[SimpleNamespace(platform='easy_stock',domain='sensor',disabled_by=None,entity_id='sensor.good'),
+              SimpleNamespace(platform='easy_stock',domain='sensor',disabled_by='user',entity_id='sensor.disabled'),
+              SimpleNamespace(platform='other',domain='sensor',disabled_by=None,entity_id='sensor.other')]
+        registry.async_get=lambda hass:SimpleNamespace(entities={r.entity_id:r for r in rows})
+        self.hass.states=SimpleNamespace(get=lambda entity:SimpleNamespace(state='10',attributes={'symbol':'DEMO','currency':'USD','unit_of_measurement':'USD'},last_updated=datetime.now(timezone.utc)))
+        item={'instrument_id':'equity:XNAS:DEMO','kind':'equity','symbol':'DEMO','name':'Example','currency':'USD','exchange_mic':'XNGS','isin':None,'provider_symbol':'DEMO','source':'easy_stock','active':True}
+        view=candidate_api.MyPortfolioCandidatesView()
+        self.assertEqual((await view.post(Request(self.hass,admin=False,body={'instrument':item}))).status,403)
+        response=await view.post(Request(self.hass,body={'instrument':item}))
+        self.assertEqual(response.status,200);result=json.loads(response.text)
+        self.assertEqual([x['entity_id'] for x in result['candidates']],['sensor.good'])
+        self.assertFalse(result['auto_selection']);self.assertTrue(result['candidates'][0]['user_confirmation_required'])
+        self.assertEqual(FakeStore.db,{})
+        bad={**item,'quantity':1}
+        self.assertEqual((await view.post(Request(self.hass,body={'instrument':bad}))).status,400)

@@ -9,3 +9,11 @@ Changes use an atomic HA storage save and a monotonic revision under an integrat
 All responses use `Cache-Control: no-store`; non-admin users receive 403. The endpoint requires exactly one loaded MarketInsights config entry. Client-provided names and metadata are not logged. Do not copy real holdings, portfolio data or credentials into the source repository.
 
 This is an isolated registry foundation only. Instrument search, identity verification, provider selection, persistent source bindings, per-instrument collection, historical pricing, score/risk and the UI are separate stages. HA runtime tests must verify storage across restart, authorization, conflicts and no regression of existing Championship/Watchlist/collector behavior before promotion.
+
+## Local Easy Stock candidate lookup (b36)
+
+Admin-only `POST /api/market_insights/myportfolio_candidates` accepts exactly `{ "instrument": { ... } }`, using the same metadata schema as the registry. It examines enabled Easy Stock sensor entities already in Home Assistant and performs no network, collection, registry or transaction writes. It supports equity candidates only. Supply an exact provider symbol, including exchange suffix when applicable; if none is supplied, the exact base symbol is used. It never uses name similarity to resolve an identity.
+
+Each matching entity reports the observed symbol, currency, optional ISIN, MIC and security type with `matches`, `conflict` or `unverified`; a match merely means attributes agree, not independent identity verification. `quote_status` is based on the HA entity value and state-update age (45-minute freshness threshold), explicitly not an exchange trade timestamp. Missing, disabled, unavailable, stale or conflicting sources are not converted into valid prices. Multiple matching sources are marked ambiguous. Every result is unverified, requires user confirmation and `auto_selection` is always false. A real ISIN/MIC match requires independently verifiable evidence in a later step.
+
+The endpoint does not bind sources or register or activate an instrument. The new API has no effect on Watchlist, Championship, history or provider budgets. b36 is a discovery foundation, not a MyPortfolio UI, import integration or standalone Easy Stock collector.

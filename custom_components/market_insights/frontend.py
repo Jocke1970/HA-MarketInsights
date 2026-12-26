@@ -31,6 +31,8 @@ async def async_register_frontend(hass):
     hass.http.register_view(DiscoveryView())
     from .collection_diagnostics_api import CollectionDiagnosticsView
     hass.http.register_view(CollectionDiagnosticsView())
+    from .myportfolio_candidates_api import MyPortfolioCandidatesView
+    hass.http.register_view(MyPortfolioCandidatesView())
     from .myportfolio_registry_api import MyPortfolioRegistryView
     hass.http.register_view(MyPortfolioRegistryView())
     from .market_registry_api import MarketRegistryView

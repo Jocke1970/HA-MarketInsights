@@ -4,6 +4,11 @@ Develop on dev and verify CI. Bump the integration manifest to a new beta versio
 
 Main and stable releases remain deliberately manual. HA runtime and live provider tests are not covered by the current standalone CI.
 
+## 2026.12.0b36 — Local MyPortfolio source candidates
+
+- Admin-only, read-only exact-symbol candidate lookup over existing enabled Easy Stock sensors. Reports separate currency, ISIN, MIC and security-type evidence plus HA state-update age; never treats these as verified exchange identity. Multiple candidates remain ambiguous and all require user confirmation. No provider requests, booking, source binding or Watchlist/Championship changes.
+- Existing history ingestion, provider-level identity resolution, interactive import and HA runtime verification remain later steps. See [MyPortfolio registry API](myportfolio-registry.md).
+
 ## 2026.12.0b35 — MyPortfolio instrument registry foundation
 
 See [MyPortfolio registry API](myportfolio-registry.md).

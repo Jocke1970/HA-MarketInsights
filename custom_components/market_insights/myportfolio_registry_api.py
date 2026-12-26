@@ -7,7 +7,7 @@ from .myportfolio_registry import SCHEMA, apply_change, validate_snapshot
 from .const import DOMAIN
 
 KEY='market_insights_myportfolio_registry_v1'
-CAPABILITIES={'identity':'user_supplied_unverified','quote_collection':False,'candidate_search':False,'analysis':False}
+CAPABILITIES={'identity':'user_supplied_unverified','quote_collection':False,'candidate_search':True,'candidate_scope':'local_easy_stock_equity_exact_symbol','analysis':False}
 
 def resources(hass):
     # Created and accessed in the HA event loop; no shared provider clients.
