@@ -44,6 +44,57 @@ def assess(instrument,entries,now,uid=None):
     entry=next(((item,row) for item,row in selected if row['entity_id']==candidate['entity_id']),None)
     return candidate,entry
 
+async def async_source_snapshot(hass, instrument_id, *, include_history=False):
+    """Trusted local integration API. Input contains instrument identity only."""
+    def reply(data, status=200):
+        return data, status
+    if not MyPortfolioRegistryView().loaded(hass):return reply({'error':'Integration not loaded'},503)
+    if not isinstance(instrument_id,str) or len(instrument_id)>128:return reply({'error':'Invalid instrument'},400)
+    async with resources(hass)['lock']:
+        try:reg,bindings=await MyPortfolioSourcesView().stores(hass)
+        except (ValueError,TypeError,KeyError,OSError):return reply({'error':'Registry unavailable'},503)
+        instrument=next((x for x in reg['instruments'] if x['instrument_id']==instrument_id),None)
+        binding=next((x for x in bindings['bindings'] if x['instrument_id']==instrument_id),None)
+        base={'schema':1,'registry_revision':reg['revision'],'binding_revision':bindings['revision'],'instrument_id':instrument_id,'price':None,'history':{'status':'unavailable','points':[]}}
+        if instrument is None:return reply({**base,'status':'instrument_missing'},404)
+        if not instrument['active']:return reply({**base,'status':'inactive'})
+        if binding is None:return reply({**base,'status':'unbound'})
+        if binding['fingerprint']!=fingerprint(instrument):return reply({**base,'status':'metadata_changed_review_required'})
+        now=datetime.now(timezone.utc);entries=inventory(hass)
+        candidate,entry=assess(instrument,entries,now,binding['unique_id'])
+        if not candidate or not entry:return reply({**base,'status':'source_missing_or_ambiguous'})
+        if not valid_identity(instrument,candidate):return reply({**base,'status':'source_identity_conflict','candidate':candidate})
+        data=hass.data.get('easy_stock',{});coordinators=list(data.values()) if isinstance(data,dict) else []
+        history=daily_history(instrument,coordinators,now) if include_history else {'status':'not_requested','points':[]}
+        if not valid_source(instrument,candidate):
+            return reply({**base,'status':'source_unavailable_or_stale','candidate':candidate,'history':history})
+        value=price_text(entry[1]['state'])
+        if value is None:return reply({**base,'status':'source_unavailable_or_conflict','candidate':candidate,'history':history})
+        return reply({**base,'status':'available','price':value,'currency':instrument['currency'],
+            'source':'easy_stock','source_entity':entry[0].entity_id,'timestamp_kind':'ha_state_update_not_trade_time',
+            'source_updated_at':candidate['state_updated_at'],'identity_status':'user_confirmed_unverified',
+            'history':history})
+
+
+async def async_reviewed_equity_sources(hass):
+    """List available reviewed USD equity bindings, without portfolio data."""
+    if not MyPortfolioRegistryView().loaded(hass):
+        return []
+    async with resources(hass)['lock']:
+        try:
+            reg, _ = await MyPortfolioSourcesView().stores(hass)
+        except (ValueError,TypeError,KeyError,OSError):
+            return []
+        items = [dict(x) for x in reg['instruments'] if x['active']
+                 and x['kind']=='equity' and x['currency']=='USD']
+    result=[]
+    for item in items:
+        data,status=await async_source_snapshot(hass,item['instrument_id'])
+        if status==200 and data.get('status')=='available' and data.get('identity_status')=='user_confirmed_unverified':
+            result.append({'instrument_id':item['instrument_id'],'symbol':item['symbol']})
+    return result
+
+
 class MyPortfolioSourcesView(HomeAssistantView):
     url='/api/market_insights/myportfolio_sources'
     name='api:market_insights:myportfolio_sources'
@@ -55,34 +106,8 @@ class MyPortfolioSourcesView(HomeAssistantView):
         return validate_snapshot(reg if reg is not None else {'schema':SCHEMA,'revision':0,'instruments':[]}),snapshot(await binding_store(hass).async_load())
     async def get(self,request):
         if not self.authorized(request):return self.response({'error':'Administrator required'},403)
-        hass=request.app['hass']
-        if not MyPortfolioRegistryView().loaded(hass):return self.response({'error':'Integration not loaded'},503)
-        instrument_id=request.query.get('instrument_id')
-        if not isinstance(instrument_id,str) or len(instrument_id)>128:return self.response({'error':'Invalid instrument'},400)
-        async with resources(hass)['lock']:
-            try:reg,bindings=await self.stores(hass)
-            except (ValueError,TypeError,KeyError,OSError):return self.response({'error':'Registry unavailable'},503)
-            instrument=next((x for x in reg['instruments'] if x['instrument_id']==instrument_id),None)
-            binding=next((x for x in bindings['bindings'] if x['instrument_id']==instrument_id),None)
-            base={'schema':1,'registry_revision':reg['revision'],'binding_revision':bindings['revision'],'instrument_id':instrument_id,'price':None,'history':{'status':'unavailable','points':[]}}
-            if instrument is None:return self.response({**base,'status':'instrument_missing'},404)
-            if not instrument['active']:return self.response({**base,'status':'inactive'})
-            if binding is None:return self.response({**base,'status':'unbound'})
-            if binding['fingerprint']!=fingerprint(instrument):return self.response({**base,'status':'metadata_changed_review_required'})
-            now=datetime.now(timezone.utc);entries=inventory(hass)
-            candidate,entry=assess(instrument,entries,now,binding['unique_id'])
-            if not candidate or not entry:return self.response({**base,'status':'source_missing_or_ambiguous'})
-            if not valid_identity(instrument,candidate):return self.response({**base,'status':'source_identity_conflict','candidate':candidate})
-            data=hass.data.get('easy_stock',{});coordinators=list(data.values()) if isinstance(data,dict) else []
-            history=daily_history(instrument,coordinators,now)
-            if not valid_source(instrument,candidate):
-                return self.response({**base,'status':'source_unavailable_or_stale','candidate':candidate,'history':history})
-            value=price_text(entry[1]['state'])
-            if value is None:return self.response({**base,'status':'source_unavailable_or_conflict','candidate':candidate,'history':history})
-            return self.response({**base,'status':'available','price':value,'currency':instrument['currency'],
-                'source':'easy_stock','source_entity':entry[0].entity_id,'timestamp_kind':'ha_state_update_not_trade_time',
-                'source_updated_at':candidate['state_updated_at'],'identity_status':'user_confirmed_unverified',
-                'history':history})
+        data,status=await async_source_snapshot(request.app['hass'],request.query.get('instrument_id'),include_history=True)
+        return self.response(data,status)
     async def post(self,request):
         if not self.authorized(request):return self.response({'error':'Administrator required'},403)
         hass=request.app['hass']

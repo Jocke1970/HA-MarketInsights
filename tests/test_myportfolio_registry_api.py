@@ -97,6 +97,10 @@ class ApiTest(unittest.IsolatedAsyncioTestCase):
         result=json.loads((await view.get(query)).text)
         self.assertEqual(result['status'],'available');self.assertEqual(result['price'],'12.3')
         self.assertEqual(result['identity_status'],'user_confirmed_unverified');self.assertEqual(result['history']['status'],'available')
+        local,status=await source_api.async_source_snapshot(self.hass,item['instrument_id'])
+        self.assertEqual(status,200);self.assertEqual(local['price'],result['price'])
+        self.assertEqual(local['history']['status'],'not_requested')
+        self.assertEqual(await source_api.async_reviewed_equity_sources(self.hass),[{'instrument_id':item['instrument_id'],'symbol':'DEMO'}])
         from datetime import timedelta
         state.last_updated=datetime.now(timezone.utc)-timedelta(hours=2)
         stale=json.loads((await view.get(query)).text)

@@ -4,6 +4,10 @@ Develop on dev and verify CI. Bump the integration manifest to a new beta versio
 
 Main and stable releases remain deliberately manual. HA runtime and live provider tests are not covered by the current standalone CI.
 
+## 2026.12.0b38 — Local reviewed quote interface
+
+Expose an in-process read-only snapshot of a reviewed MyPortfolio source for local consumers. Only the instrument identifier is passed; transaction data remains in MyPortfolio. Source identity remains user-confirmed but unverified, and the timestamp represents the Home Assistant state update. Existing admin-only HTTP access and source checks remain unchanged.
+
 ## 2026.12.0b37 — Reviewed local Easy Stock bindings
 
 - Admin-only reviewed binding to an existing Easy Stock sensor by its HA unique ID. Independent private HA storage and revision conflict protection; no transaction data or provider polling. Revalidate exact symbol and currency, known conflicts and freshness for each read. Changed instrument metadata disables the binding until reviewed again.
