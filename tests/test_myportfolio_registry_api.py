@@ -24,6 +24,7 @@ const=ModuleType('custom_components.market_insights.const');const.DOMAIN='market
 with patch.dict(sys.modules,{'aiohttp':aiohttp,'aiohttp.web':web,'homeassistant':ha,'homeassistant.components':components,'homeassistant.components.http':http,'homeassistant.helpers':helpers,'homeassistant.helpers.storage':storage,'homeassistant.helpers.entity_registry':registry,'custom_components.market_insights.const':const}):
     api=importlib.import_module('custom_components.market_insights.myportfolio_registry_api')
     candidate_api=importlib.import_module('custom_components.market_insights.myportfolio_candidates_api')
+    source_api=importlib.import_module('custom_components.market_insights.myportfolio_sources_api')
 
 class Request(dict):
     content_type='application/json';content_length=100
@@ -75,3 +76,39 @@ class ApiTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(FakeStore.db,{})
         bad={**item,'quantity':1}
         self.assertEqual((await view.post(Request(self.hass,body={'instrument':bad}))).status,400)
+
+    async def test_source_binding_is_admin_only_persistent_and_invalidated_on_metadata_change(self):
+        from datetime import datetime,timezone
+        item={'instrument_id':'equity:XNAS:DEMO','kind':'equity','symbol':'DEMO','name':'Example','currency':'USD','exchange_mic':'XNGS','isin':None,'provider_symbol':'DEMO','source':'easy_stock','active':True}
+        FakeStore.db['market_insights.myportfolio_registry']={'schema':1,'revision':1,'instruments':[item]}
+        ent=SimpleNamespace(platform='easy_stock',domain='sensor',disabled_by=None,entity_id='sensor.demo',unique_id='easy_stock_DEMO')
+        registry.async_get=lambda hass:SimpleNamespace(entities={ent.entity_id:ent})
+        state=SimpleNamespace(state='12.3',attributes={'symbol':'DEMO','currency':'USD','unit_of_measurement':'USD'},last_updated=datetime.now(timezone.utc))
+        self.hass.states=SimpleNamespace(get=lambda entity:state if entity==ent.entity_id else None)
+        source_api.er=registry
+        self.hass.data['easy_stock']={'demo':SimpleNamespace(symbol='DEMO',data={'currency':'USD'},_history=[['2020-01-02',10]],last_update_success=True)}
+        view=source_api.MyPortfolioSourcesView()
+        req={'instrument_id':item['instrument_id'],'entity_id':ent.entity_id,'expected_registry_revision':1,'expected_binding_revision':0,'reviewed':True}
+        self.assertEqual((await view.post(Request(self.hass,admin=False,body=req))).status,403)
+        self.assertEqual((await view.post(Request(self.hass,body={**req,'reviewed':False}))).status,400)
+        self.assertEqual((await view.post(Request(self.hass,body=req))).status,200)
+        self.assertEqual((await view.post(Request(self.hass,body=req))).status,409)
+        query=Request(self.hass);query.query={'instrument_id':item['instrument_id']}
+        result=json.loads((await view.get(query)).text)
+        self.assertEqual(result['status'],'available');self.assertEqual(result['price'],'12.3')
+        self.assertEqual(result['identity_status'],'user_confirmed_unverified');self.assertEqual(result['history']['status'],'available')
+        from datetime import timedelta
+        state.last_updated=datetime.now(timezone.utc)-timedelta(hours=2)
+        stale=json.loads((await view.get(query)).text)
+        self.assertEqual(stale['status'],'source_unavailable_or_stale');self.assertIsNone(stale['price']);self.assertEqual(stale['history']['status'],'available')
+        state.last_updated=datetime.now(timezone.utc)
+        state.attributes['currency']='SEK'
+        self.assertEqual(json.loads((await view.get(query)).text)['status'],'source_identity_conflict')
+        state.attributes['currency']='USD' 
+        ent.entity_id='sensor.renamed'
+        self.hass.data={}
+        result=json.loads((await view.get(query)).text)
+        self.assertEqual(result['status'],'available');self.assertEqual(result['source_entity'],'sensor.renamed')
+        FakeStore.db['market_insights.myportfolio_registry']['instruments'][0]['currency']='SEK'
+        result=json.loads((await view.get(query)).text)
+        self.assertEqual(result['status'],'metadata_changed_review_required');self.assertIsNone(result['price'])

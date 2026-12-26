@@ -4,6 +4,12 @@ Develop on dev and verify CI. Bump the integration manifest to a new beta versio
 
 Main and stable releases remain deliberately manual. HA runtime and live provider tests are not covered by the current standalone CI.
 
+## 2026.12.0b37 — Reviewed local Easy Stock bindings
+
+- Admin-only reviewed binding to an existing Easy Stock sensor by its HA unique ID. Independent private HA storage and revision conflict protection; no transaction data or provider polling. Revalidate exact symbol and currency, known conflicts and freshness for each read. Changed instrument metadata disables the binding until reviewed again.
+- Return the observed price with HA state timestamp and explicitly unverified exchange identity; optionally expose existing completed daily cache points with known exchange timezone, no reconstruction or new requests. Adjustment status is unknown. MyPortfolio consumption and UI remain later stages.
+- HA runtime verification of persistence, renaming, error cases and real source behavior is pending. See [MyPortfolio registry API](myportfolio-registry.md).
+
 ## 2026.12.0b36 — Local MyPortfolio source candidates
 
 - Admin-only, read-only exact-symbol candidate lookup over existing enabled Easy Stock sensors. Reports separate currency, ISIN, MIC and security-type evidence plus HA state-update age; never treats these as verified exchange identity. Multiple candidates remain ambiguous and all require user confirmation. No provider requests, booking, source binding or Watchlist/Championship changes.
