@@ -4,6 +4,13 @@ Develop on dev and verify CI. Bump the integration manifest to a new beta versio
 
 Main and stable releases remain deliberately manual. HA runtime and live provider tests are not covered by the current standalone CI.
 
+## 2026.12.0b35 — MyPortfolio instrument registry foundation
+
+See [MyPortfolio registry API](myportfolio-registry.md).
+
+- Separate admin-only metadata registry under HA storage, with explicit review, revision conflict detection and inactive instruments. No accounts, quantities, costs or transaction fields accepted. No market-provider calls or changes to Watchlist, Championship, quote history or journals.
+- Metadata submitted by a user is not proof of provider identity; matching, acquisition, source switching, analysis and UI are later stages. Runtime and integration interoperability require HA verification.
+
 ## 2026.12.0b10 — UI test beta
 
 - Nearest-point chart crosshair with local timestamp and currency.
