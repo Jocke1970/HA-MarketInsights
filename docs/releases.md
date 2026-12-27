@@ -4,6 +4,15 @@ Develop on dev and verify CI. Bump the integration manifest to a new beta versio
 
 Main and stable releases remain deliberately manual. HA runtime and live provider tests are not covered by the current standalone CI.
 
+## 2026.12.0b39 — Crypto mini charts
+
+- Crypto mini charts use the same local 24-hour observed series and currency as
+  the expanded chart. Per-instrument HA Recorder fallback applies when the local
+  series is unavailable or has fewer than two observations; sources are not
+  mixed. Tooltips identify the source and gaps remain visible.
+- Local reads run with bounded concurrency; no external provider calls are added.
+  Check actual mobile and desktop charts in Home Assistant after upgrading.
+
 ## 2026.12.0b38 — Local reviewed quote interface
 
 Expose an in-process read-only snapshot of a reviewed MyPortfolio source for local consumers. Only the instrument identifier is passed; transaction data remains in MyPortfolio. Source identity remains user-confirmed but unverified, and the timestamp represents the Home Assistant state update. Existing admin-only HTTP access and source checks remain unchanged.

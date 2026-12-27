@@ -895,3 +895,40 @@ console.log("Compact status overlay regression passed");
  assert.equal(t.calendarLabel('SE',at('2028-01-02T00:00:00Z')),'Kalender saknas');
  assert.equal(t.calendarLabel('CRYPTO',at('2026-12-24T08:00:00Z')),'');
 }
+
+(async()=>{
+  // Crypto mini charts use the same local series as the expanded chart.
+  // A single bad/short series falls back independently; observed gaps survive.
+  const f=new Card();f.render=()=>{};f.historyCurrency="USD";
+  const ids=["sensor.test_btc","sensor.test_xrp","sensor.test_ada"];
+  const coins=["bitcoin","ripple","cardano"], now=Date.now();
+  f.config={entities:ids};
+  const mk=(id,coin)=>state(id,100,{instrument_id:"crypto:"+coin,coin_id:coin,symbol:coin,source:"coingecko",unit_of_measurement:"SEK",price_usd:10,interval_minutes:15,received_at:new Date(now).toISOString()});
+  const states=Object.fromEntries(ids.map((id,i)=>[id,mk(id,coins[i])]));
+  const iso=t=>new Date(t).toISOString();
+  let localCalls=[],recorderCalls=[];
+  f._hass={states,callApi:async(method,url)=>{
+    if(url.startsWith("market_insights/local_history?")){
+      const params=new URLSearchParams(url.split("?")[1]),instrument=params.get("instrument_id");
+      localCalls.push(instrument);assert.equal(params.get("currency"),"USD");assert.equal(params.get("hours"),"24");
+      if(instrument==="crypto:cardano")throw Error("cache unavailable");
+      const points=(instrument==="crypto:ripple"?[now-7200000]:[now-3600000,now-2700000,now-600000]).map((t,i)=>({t:iso(t),received_at:iso(t+1000),v:10+i}));
+      return {schema:1,storage:"chart_currency",instrument_id:instrument,currency:"USD",source:"coingecko",hours:24,resolution:"observed",start:iso(now-86400000),end:iso(now),first_observed_at:points[0].t,last_observed_at:points.at(-1).t,sample_count:points.length,point_count:points.length,points};
+    }
+    recorderCalls.push(url);
+    return ids.slice(1).map((id,i)=>[0,1].map(n=>({entity_id:id,state:"100",attributes:{price_usd:20+i+n,observed_at:iso(now-1800000+n*900000)}})));
+  }};
+  await f.loadTrends();
+  assert.equal(localCalls.length,3);assert.equal(recorderCalls.length,1);
+  assert.equal(f.sparkSources[ids[0]],"MarketInsights SQLite");
+  assert.equal(f.sparkSources[ids[1]],"HA Recorder");assert.equal(f.sparkSources[ids[2]],"HA Recorder");
+  assert.equal(f.sparkPoints[ids[0]].length,3);assert.equal(f.sparkPoints[ids[1]][0].v,20);
+  assert.equal((f.sparkline(ids[0]).match(/<polyline/g)||[]).length,1);
+  assert.equal((f.sparkline(ids[0]).match(/<circle/g)||[]).length,1);
+  assert.match(f.sparkline(ids[0]),/MarketInsights SQLite/);
+  assert.ok(!decodeURIComponent(recorderCalls[0]).includes(ids[0]));
+  // Failure of the Recorder must not remove successful local data.
+  f.trendKey="";f._hass.callApi=async(method,url)=>{if(url.startsWith("history/"))throw Error("offline");if(url.includes("bitcoin")){const points=[now-1800000,now-900000].map((t,i)=>({t:iso(t),received_at:iso(t+1000),v:10+i}));return {schema:1,storage:"chart_currency",instrument_id:"crypto:bitcoin",currency:"USD",source:"coingecko",hours:24,resolution:"observed",start:iso(now-86400000),end:iso(now),first_observed_at:points[0].t,last_observed_at:points[1].t,sample_count:2,point_count:2,points};}throw Error("offline");};
+  await f.loadTrends();assert.equal(f.sparkPoints[ids[0]].length,2);assert.equal(f.sparkSources[ids[0]],"MarketInsights SQLite");
+  console.log("Crypto local mini chart regressions passed");
+})().catch(err=>{console.error(err);process.exitCode=1;});
