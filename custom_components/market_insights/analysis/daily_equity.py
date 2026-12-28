@@ -8,6 +8,7 @@ from .indicators import ema,rsi,macd,bollinger,return_pct,max_drawdown_pct
 from .stock_focus import attention
 from ..providers.easy_stock_equity import positive
 from ..stock_watchlist import valid_symbol
+from ..swedish_sessions import previous_daily_session
 
 NY=ZoneInfo("America/New_York")
 MODEL="daily_equity_v1"
@@ -45,9 +46,9 @@ def assess_daily(history,now,*,listing=None):
             raise ValueError("Excessive historical gap")
         absent+=sum((a+timedelta(days=i)).weekday()<5 for i in range(1,(b-a).days))
     age=(today-dates[-1]).days if dates else None
-    status="warming_up" if len(values)<MIN_BARS else "stale" if age>4 else "ready"
-    if dates and age>4:
-        status="stale"
+    expected=previous_daily_session(now) if listing is not None and listing.market_id=="SE" else None
+    stale=bool(dates) and (dates[-1]!=expected if expected else age>4)
+    status="stale" if stale else "warming_up" if len(values)<MIN_BARS else "ready"
     m=macd(values)
     bands=bollinger(values)
     returns=[log(b)-log(a) for a,b in zip(values[-31:],values[-30:])] if len(values)>=31 else []

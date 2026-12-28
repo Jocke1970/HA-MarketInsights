@@ -398,7 +398,7 @@ assert.match(source,/\.focus-market\.focus-full\{grid-column:1\/-1\}/);
   const mk=(id,market,session,extra={})=>state(id,100,{instrument_id:"index:"+id,market_id:market,symbol:id,unit_of_measurement:"pts",source:"easy_stock",received_at:stamp,source_state_updated_at:stamp,interval_minutes:15,provider_status:"ok",market_session_state:session,market_session_basis:"provider_reported",...extra});
   f._hass={states:{
     [ids[0]]:mk(ids[0],"SE","closed"),
-    [ids[1]]:mk(ids[1],"JP","closed",{source_state_updated_at:new Date(now-4*3600000).toISOString()}),
+    [ids[1]]:mk(ids[1],"JP","closed",{source_state_updated_at:new Date(now-28*3600000).toISOString()}),
     [ids[2]]:mk(ids[2],"GB","unknown",{market_state:"REGULAR"}),
     [ids[3]]:mk(ids[3],"US","pre_market"),
     [ids[4]]:mk(ids[4],"DE","closed_weekend",{source:"yahoo_finance",market_session_basis:"provider_session_bounds"}),
@@ -738,11 +738,32 @@ assert.match(source,/\.focus-market\.focus-full\{grid-column:1\/-1\}/);
   console.log("Swedish local Watchlist regressions passed");
 })().catch(err=>{console.error(err);process.exitCode=1;});
 
+// Calendar fallback never claims a provider-confirmed close or fresh quote.
+{
+  const f=new Card(),id="sensor.se_calendar",now=Date.parse("2026-12-28T20:58:00Z"),stamp=t=>new Date(t).toISOString();
+  const a={instrument_id:"equity:XSTO:VOLV-B",market_id:"SE",source:"easy_stock",international_equity:true,unit_of_measurement:"SEK",interval_minutes:15,provider_status:"ok",market_session_state:"closed",market_session_basis:"provider_reported",received_at:stamp(now-60000),source_state_updated_at:"2026-12-28T16:20:00Z"};
+  f._hass={states:{[id]:state(id,100,a)}};
+  assert.match(f.marketStatus(id,now),/PLANERAT STÄNGT · ÄLDRE KÄLLDATA/);
+  assert.equal(f.focusEvidence(id,now),"unknown");
+  assert.match(f.marketGroups([id],now)[0].summary,/planerat stängda/);
+  assert.match(f.sessionBadge(id,now),/inte bekräftade/);
+  a.source_state_updated_at="2026-12-23T16:20:00Z";
+  assert.match(f.marketStatus(id,now),/SESSION UNKNOWN · stale/);
+  a.source_state_updated_at="2026-12-28T16:20:00Z";a.received_at=stamp(now-3600000);
+  assert.match(f.marketStatus(id,now),/SESSION UNKNOWN · stale/);
+  a.received_at=stamp(now-60000);a.provider_status="error";
+  assert.match(f.marketStatus(id,now),/SESSION UNKNOWN/);
+  assert.equal(f.previousSwedishDailySession(now),"2026-12-23");
+  assert.equal(f.previousSwedishDailySession(Date.parse("2026-12-29T10:00:00Z")),"2026-12-28");
+  assert.equal(f.previousSwedishDailySession(Date.parse("2028-01-02T10:00:00Z")),null);
+  assert.equal(f.scheduledSession("JP",Date.parse("2026-12-28T03:00:00Z")).phase,"break");
+}
+
 // Swedish 1D strategy signal is distinct from US intraday and crypto.
 {
   const f=new Card(),id="sensor.swed_daily";
   const now=Date.now(),format=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Stockholm",year:"numeric",month:"2-digit",day:"2-digit"});
-  let localClose=format.format(now-86400000);for(let i=2;[0,6].includes(new Date(localClose).getUTCDay());i++)localClose=format.format(now-i*86400000);
+  let localClose=f.previousSwedishDailySession(now)||format.format(now-86400000);for(let i=2;[0,6].includes(new Date(localClose).getUTCDay());i++)localClose=format.format(now-i*86400000);
   const d={model_version:"swedish-daily-1.0.0",instrument_id:"equity:XSTO:SWED-A",source:"easy_stock",currency:"SEK",timeframe:"1D close",watch_only:true,simulation_only:true,championship_eligible:false,status:"ready",observations:60,required_observations:50,sample_coverage:1,unobserved_weekdays:0,max_consecutive_unobserved_weekdays:0,signal_at:localClose,computed_at:new Date(now-1000).toISOString(),signals:["combined","rsi","macd","momentum","trend"].map(strategy=>({strategy,action:"buy",reason:"test"}))};
   f.config={entities:[id]};
   const a={instrument_id:d.instrument_id,market_id:"SE",source:"easy_stock",international_equity:true,equity_mode:"international_daily",symbol:"SWED-A",unit_of_measurement:"SEK",provider_status:"ok",daily_signal_analysis:d,daily_analysis:{status:"ready",currency:"SEK",observations:60,required_observations:50,indicators:{rsi14:55,return_5_sessions_pct:3}}};

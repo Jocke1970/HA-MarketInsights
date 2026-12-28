@@ -4,6 +4,11 @@ Develop on dev and verify CI. Bump the integration manifest to a new beta versio
 
 Main and stable releases remain deliberately manual. HA runtime and live provider tests are not covered by the current standalone CI.
 
+## 2026.12.0b41 — Planned closures and daily freshness
+
+- Distinguish planned market closures with older Easy Stock data from confirmed provider status. Stale polling or a missed trading session remains visible as stale.
+- Swedish daily analysis uses the bundled planned XSTO calendar to identify the previous session across holidays; outside its 2026–2027 range it retains conservative age checks. Today’s daily bar remains excluded. The calendar is a schedule, not proof of actual trading.
+
 ## 2026.12.0b40 — Mixed Championship rule candidate
 
 - Add isolated, tested planning rules for a future mixed equities and crypto
