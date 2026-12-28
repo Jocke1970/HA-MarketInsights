@@ -4,6 +4,14 @@ Develop on dev and verify CI. Bump the integration manifest to a new beta versio
 
 Main and stable releases remain deliberately manual. HA runtime and live provider tests are not covered by the current standalone CI.
 
+## 2026.12.0b40 — Mixed Championship rule candidate
+
+- Add isolated, tested planning rules for a future mixed equities and crypto
+  competition, including fixed universe, shared starting cash, 70/30 Buy & Hold
+  target and deterministic active-strategy budgets. See [rules](mixed-championship-rules.md).
+- Planning only: no mixed trading, persistence, runtime, UI or season activation.
+  Existing crypto Championship rules and historical journals are unchanged.
+
 ## 2026.12.0b39 — Crypto mini charts
 
 - Crypto mini charts use the same local 24-hour observed series and currency as
