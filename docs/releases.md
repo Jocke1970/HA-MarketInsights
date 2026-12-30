@@ -4,6 +4,11 @@ Develop on dev and verify CI. Bump the integration manifest to a new beta versio
 
 Main and stable releases remain deliberately manual. HA runtime and live provider tests are not covered by the current standalone CI.
 
+## 2026.12.0b42 — Easy Stock crypto quotes for MyPortfolio
+
+- Expose existing local BTC-USD, ETH-USD, SOL-USD and ZKJ-USD Easy Stock sensors for MyPortfolio valuation. Ignore unavailable, stale, invalid and ambiguous observations; do not make provider requests.
+- Sensor update time is not necessarily the market trade time. Existing sources and historical observations are unchanged.
+
 ## 2026.12.0b41 — Planned closures and daily freshness
 
 - Distinguish planned market closures with older Easy Stock data from confirmed provider status. Stale polling or a missed trading session remains visible as stale.
