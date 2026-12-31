@@ -4,6 +4,10 @@ Develop on dev and verify CI. Bump the integration manifest to a new beta versio
 
 Main and stable releases remain deliberately manual. HA runtime and live provider tests are not covered by the current standalone CI.
 
+## 2026.12.0b44 — Observed mini-chart signal changes
+
+- Show compact Combined BUY/SELL markers on crypto and equity mini charts when Home Assistant Recorder contains successive ready signal snapshots and a nearby observed price. Marker timing is the HA observation, not an order or execution. No historical transitions are invented when Recorder data is missing.
+
 ## 2026.12.0b43 — Automatic market sections
 
 - Auto mode collapses markets with confirmed or planned closure and expands active markets. Unknown status remains visible. Manual overrides in Auto last until the market status changes; pinned sections stay expanded.

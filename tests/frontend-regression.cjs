@@ -971,3 +971,32 @@ console.log("Compact status overlay regression passed");
   await f.loadTrends();assert.equal(f.sparkPoints[ids[0]].length,2);assert.equal(f.sparkSources[ids[0]],"MarketInsights SQLite");
   console.log("Crypto local mini chart regressions passed");
 })().catch(err=>{console.error(err);process.exitCode=1;});
+
+(async()=>{
+  const f=new Card(),id="sensor.marker_btc",stock="sensor.marker_stock",season="sensor.marketinsights_preseason",now=Date.now();
+  const iso=t=>new Date(t).toISOString();f.render=()=>{};f.historyCurrency="USD";f.config={entities:[id,stock]};
+  f._hass={states:{
+    [id]:state(id,100,{instrument_id:"crypto:bitcoin",coin_id:"bitcoin",symbol:"BTC",source:"coingecko",unit_of_measurement:"USD"}),
+    [stock]:state(stock,100,{instrument_id:"equity:XNAS:AAPL",source:"twelve_data",unit_of_measurement:"USD"}),
+    [season]:state(season,"active",{})}};
+  const points=[{t:now-3600000,v:100},{t:now-2700000,v:102},{t:now-1800000,v:101},{t:now-900000,v:103},{t:now,v:104}];
+  const row=(t,action,valid=true)=>({entity_id:season,state:"active",last_updated:iso(t),attributes:{analysis:{"crypto:bitcoin":{status:valid?"ready":"stale",signal_at:iso(t-60000),signals:[{strategy:"combined",action}]}}}});
+  const rows=[row(now-3600000,"hold"),row(now-2700000,"buy"),row(now-1800000,"hold"),row(now-900000,"sell")];
+  const stockrow=(t,action)=>({entity_id:stock,state:"100",last_updated:iso(t),attributes:{technical_analysis:{status:"ready",signal_at:iso(t-60000),signals:[{strategy:"combined",action}]}}});
+  let calls=0;f._hass.callApi=async(method,url)=>{calls++;assert.ok(url.startsWith("history/period/"));return [rows,[stockrow(now-3600000,"hold"),stockrow(now-2700000,"buy")]];};
+  const signals=await f.loadSparkSignals([id,stock],{[id]:points,[stock]:points},new Date(now));
+  assert.equal(calls,1);assert.equal(signals[id].map(x=>x.action).join(","),"buy,sell");assert.equal(signals[stock][0].action,"buy");
+  f.sparkPoints[id]=points;f.sparkSignals=signals;
+  assert.match(f.sparkline(id),/spark-signal/);assert.match(f.sparkline(id),/simulerad Combined-signal/);assert.match(f.sparkline(id),/ingen affär/);
+  assert.equal(f.sparkSignalEvents(id,[rows[0],row(now-2700000,"buy",false),rows[2],rows[3]],points,now).length,1);
+  assert.equal(f.sparkSignalEvents(id,[rows[0],row(now-900000,"buy")],points,now).length,0);
+  assert.equal(f.sparkSignalEvents(id,[rows[1]],points,now).length,0);
+  const sid="sensor.marker_se",at=Date.parse("2026-12-29T10:00:00Z"),sePoints=[{t:at-1800000,v:100},{t:at-900000,v:101},{t:at,v:102}];
+  f._hass.states[sid]=state(sid,100,{instrument_id:"equity:XSTO:VOLV-B",market_id:"SE",source:"easy_stock",international_equity:true,unit_of_measurement:"SEK"});
+  const seRow=(t,action,day="2026-12-28")=>({state:"100",last_updated:iso(t),attributes:{daily_signal_analysis:{model_version:"swedish-daily-1.0.0",instrument_id:"equity:XSTO:VOLV-B",source:"easy_stock",currency:"SEK",watch_only:true,simulation_only:true,championship_eligible:false,status:"ready",signal_at:day,computed_at:iso(t-1000),sample_coverage:1,max_consecutive_unobserved_weekdays:0,signals:[{strategy:"combined",action}]}}});
+  assert.equal(f.sparkSignalEvents(sid,[seRow(at-1800000,"hold"),seRow(at-900000,"buy")],sePoints,at).length,1);
+  assert.equal(f.sparkSignalEvents(sid,[seRow(at-1800000,"hold","2026-12-23"),seRow(at-900000,"buy","2026-12-23")],sePoints,at).length,0);
+  f._hass.callApi=async()=>{throw Error("Recorder unavailable")};
+  assert.equal(Object.keys(await f.loadSparkSignals([id],{[id]:points},new Date(now))).length,0);
+  console.log("Observed mini-chart signal markers passed");
+})().catch(err=>{console.error(err);process.exitCode=1;});
