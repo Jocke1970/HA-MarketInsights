@@ -4,6 +4,10 @@ Develop on dev and verify CI. Bump the integration manifest to a new beta versio
 
 Main and stable releases remain deliberately manual. HA runtime and live provider tests are not covered by the current standalone CI.
 
+## 2026.12.0b45 — Clearer mini-chart signal markers
+
+- Draw vertical signal lines and compact, unscaled B/S labels above the mini chart. All observed lines remain when markers are close; overlapping labels favor the most recent signal.
+
 ## 2026.12.0b44 — Observed mini-chart signal changes
 
 - Show compact Combined BUY/SELL markers on crypto and equity mini charts when Home Assistant Recorder contains successive ready signal snapshots and a nearby observed price. Marker timing is the HA observation, not an order or execution. No historical transitions are invented when Recorder data is missing.
