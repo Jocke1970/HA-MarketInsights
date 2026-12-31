@@ -1,7 +1,7 @@
 {
   "domain": "market_insights",
   "name": "MarketInsights",
-  "version": "2026.12.0b42",
+  "version": "2026.12.0b43",
   "config_flow": true,
   "documentation": "https://github.com/Jocke1970/HA-MarketInsights",
   "issue_tracker": "https://github.com/Jocke1970/HA-MarketInsights/issues",
@@ -15,3 +15,4 @@
     "http"
   ]
 }
+

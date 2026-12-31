@@ -137,9 +137,9 @@ const get=k=>groups().find(g=>g.key===k);
 assert.equal(get("DE").status,"unknown");assert.equal(f.marketExpanded(get("DE")),true);
 assert.equal(f.marketExpanded(get("JP")),false);
 f.marketPins.add("JP");assert.equal(f.marketExpanded(get("JP")),true);
-f.marketManual.US=false;assert.equal(f.marketExpanded(get("US")),false);
+f.marketAutoOverrides.US={status:"active",expanded:false};assert.equal(f.marketExpanded(get("US")),false);
 f.marketMode="all";assert.equal(f.marketExpanded(get("US")),true);
-f.marketMode="auto";delete f.marketManual.US;f.detailOpen=true;f.selected="sensor.se";
+f.marketMode="auto";delete f.marketAutoOverrides.US;f.detailOpen=true;f.selected="sensor.se";
 assert.equal(f.marketExpanded(get("SE")),true);
 assert.equal(f.selected,"sensor.se");
 f._hass.states["sensor.us"].attributes.market_session_state="unknown";f._hass.states["sensor.us"].attributes.market_open=true;
@@ -746,6 +746,8 @@ assert.match(source,/\.focus-market\.focus-full\{grid-column:1\/-1\}/);
   assert.match(f.marketStatus(id,now),/PLANERAT STÄNGT · ÄLDRE KÄLLDATA/);
   assert.equal(f.focusEvidence(id,now),"unknown");
   assert.match(f.marketGroups([id],now)[0].summary,/planerat stängda/);
+  assert.equal(f.marketGroups([id],now)[0].status,"closed");
+  assert.equal(f.marketExpanded(f.marketGroups([id],now)[0]),false);
   assert.match(f.sessionBadge(id,now),/inte bekräftade/);
   a.source_state_updated_at="2026-12-23T16:20:00Z";
   assert.match(f.marketStatus(id,now),/SESSION UNKNOWN · stale/);
@@ -757,6 +759,22 @@ assert.match(source,/\.focus-market\.focus-full\{grid-column:1\/-1\}/);
   assert.equal(f.previousSwedishDailySession(Date.parse("2026-12-29T10:00:00Z")),"2026-12-28");
   assert.equal(f.previousSwedishDailySession(Date.parse("2028-01-02T10:00:00Z")),null);
   assert.equal(f.scheduledSession("JP",Date.parse("2026-12-28T03:00:00Z")).phase,"break");
+}
+
+// Manual override in Auto lasts until market status changes, without changing Manual mode.
+{
+  const f=new Card();let group={key:"SE",status:"closed",ids:[]};
+  f.marketGroups=()=>[group];f.visibleEntities=()=>[];f.render=()=>{};
+  assert.equal(f.marketExpanded(group),false);
+  f.toggleMarketSection("SE",true);assert.equal(f.marketExpanded(group),true);
+  group={...group,status:"active"};assert.equal(f.marketExpanded(group),true);
+  f.toggleMarketSection("SE",false);assert.equal(f.marketExpanded(group),false);
+  group={...group,status:"closed"};assert.equal(f.marketExpanded(group),false);
+  group={...group,status:"unknown"};assert.equal(f.marketExpanded(group),true);
+  f.marketMode="manual";f.marketManual.SE=false;assert.equal(f.marketExpanded(group),false);
+  f.setMarketMode("auto");assert.equal(f.marketExpanded(group),true);
+  f.marketPins.add("SE");group={...group,status:"closed"};assert.equal(f.marketExpanded(group),true);
+  f.marketPins.clear();f.marketMode="all";assert.equal(f.marketExpanded(group),true);
 }
 
 // Swedish 1D strategy signal is distinct from US intraday and crypto.
