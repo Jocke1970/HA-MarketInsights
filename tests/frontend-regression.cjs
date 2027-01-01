@@ -996,6 +996,15 @@ console.log("Compact status overlay regression passed");
   assert.equal(f.sparkSignalEvents(id,[rows[0],row(now-2700000,"buy",false),rows[2],rows[3]],points,now).length,1);
   assert.equal(f.sparkSignalEvents(id,[rows[0],row(now-900000,"buy")],points,now).length,0);
   assert.equal(f.sparkSignalEvents(id,[rows[1]],points,now).length,0);
+  // An HA signal can arrive just after the final observed quote at market close.
+  const endPoints=points.slice(0,4),last=endPoints.at(-1).t;
+  const stockAfter=stockrow(last+65000,"buy");
+  const stockBefore=stockrow(last-900000,"hold");
+  const edge=f.sparkSignalEvents(stock,[stockBefore,stockAfter],endPoints,now);
+  assert.equal(edge.length,1);assert.equal(edge[0].point.t,last);
+  assert.equal(f.sparkSignalEvents(stock,[stockBefore,stockrow(last+31*60000,"buy")],endPoints,last+32*60000).length,0);
+  assert.equal(f.sparkSignalEvents(id,[row(last-900000,"hold"),row(last+16*60000,"buy")],endPoints,last+17*60000).length,0);
+
   const sid="sensor.marker_se",at=Date.parse("2026-12-29T10:00:00Z"),sePoints=[{t:at-1800000,v:100},{t:at-900000,v:101},{t:at,v:102}];
   f._hass.states[sid]=state(sid,100,{instrument_id:"equity:XSTO:VOLV-B",market_id:"SE",source:"easy_stock",international_equity:true,unit_of_measurement:"SEK"});
   const seRow=(t,action,day="2026-12-28")=>({state:"100",last_updated:iso(t),attributes:{daily_signal_analysis:{model_version:"swedish-daily-1.0.0",instrument_id:"equity:XSTO:VOLV-B",source:"easy_stock",currency:"SEK",watch_only:true,simulation_only:true,championship_eligible:false,status:"ready",signal_at:day,computed_at:iso(t-1000),sample_coverage:1,max_consecutive_unobserved_weekdays:0,signals:[{strategy:"combined",action}]}}});

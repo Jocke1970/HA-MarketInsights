@@ -4,6 +4,10 @@ Develop on dev and verify CI. Bump the integration manifest to a new beta versio
 
 Main and stable releases remain deliberately manual. HA runtime and live provider tests are not covered by the current standalone CI.
 
+## 2026.12.0b46 — Signal markers at the last quote
+
+- Allow a recorded signal immediately after the final displayed quote to use that quote as its approximate marker when within the existing 15-minute crypto or 30-minute stock matching limit. Longer delays and incomplete signal transitions remain excluded.
+
 ## 2026.12.0b45 — Clearer mini-chart signal markers
 
 - Draw vertical signal lines and compact, unscaled B/S labels above the mini chart. All observed lines remain when markers are close; overlapping labels favor the most recent signal.
